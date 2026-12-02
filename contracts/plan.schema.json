@@ -243,6 +243,10 @@
       ],
       "description": "Motion variant for style experiments. Set by code, not by the Planner. Shorts only."
     },
+    "title_bar": {
+      "type": "boolean",
+      "description": "Fixed title band at the top of a short, showing titles[0] for the whole video. Set by code, not by the Planner. Shorts only."
+    },
     "thumbnail": {
       "type": "object",
       "additionalProperties": false,

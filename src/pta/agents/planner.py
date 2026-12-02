@@ -316,7 +316,7 @@ def long_cut_brief() -> str:
 
 def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None = None, client=None,
              data: dict | None = None, save: bool = True, variant: str | None = None,
-             length: str | None = None, env: str | None = None) -> Path | dict:
+             length: str | None = None, title_bar: bool = False, env: str | None = None) -> Path | dict:
     """Ask the model for a plan, check it, send the problems back up to twice. Raises PlanRejected if it never passes.
     In the environments where the reviewer runs the editor pass, the editor also reads the plan here, before rendering."""
     env = env or config.APP_ENV
@@ -339,12 +339,18 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
             plan.pop("style_variant", None)
             plan.pop("packaging", None)
             plan.pop("length_variant", None)
+            plan.pop("title_bar", None)
             if long_cut:
                 plan["length_variant"] = "L"
             if pk:
                 apply_packaging(plan, pk)
             if variant and variant != "A":
                 plan["style_variant"] = variant
+            if title_bar and fmt == "short" and isinstance(plan.get("titles"), list) and plan["titles"] and isinstance(plan["titles"][0], str):
+                if reviewer.check_title_bar({**plan, "title_bar": True}):  # the title is already decided: no band, counted as N
+                    log.warning("title does not fit the title band; rendering without it", extra={"video_id": vid})
+                else:
+                    plan["title_bar"] = True
             found, filled = problems(plan, con, data)
             if not found and filled and env in reviewer.EDITOR_ENVS:
                 found = editor_problems(con, filled, data, client, vid)
@@ -369,7 +375,7 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
     raise PlanRejected(found)
 
 
-LOCKED = ("packaging", "thumbnail", "style_variant", "length_variant", "occupation", "region")
+LOCKED = ("packaging", "thumbnail", "style_variant", "length_variant", "title_bar", "occupation", "region")
 
 
 def revise(con: sqlite3.Connection, plan_path: str | Path, issues: list[str], *, client=None, data: dict | None = None,

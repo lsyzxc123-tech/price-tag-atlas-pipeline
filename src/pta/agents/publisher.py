@@ -177,9 +177,10 @@ def publish(video_id: str, con: sqlite3.Connection, *, uploader=None, now: dt.da
                         "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(upload_key) DO UPDATE SET status='UPLOADING', session_uri=excluded.session_uri, "
                         "publish_at=excluded.publish_at, error=NULL",
                         (key, video_id, uploader.name, "private", publish_at, "UPLOADING", g["format"], session))
-            con.execute("UPDATE publications SET variant=?, publish_slot=?, length_variant=? WHERE upload_key=?",
+            con.execute("UPDATE publications SET variant=?, publish_slot=?, length_variant=?, title_variant=? WHERE upload_key=?",
                         (g["plan"].get("style_variant", "A"), slot,
-                         g["plan"].get("length_variant", "S") if g["format"] == "long" else None, key))
+                         g["plan"].get("length_variant", "S") if g["format"] == "long" else None,
+                         ("T" if g["plan"].get("title_bar") else "N") if g["format"] == "short" else None, key))
             con.commit()
             budget.record(con, "youtube", 0.0, units=youtube.INSERT_QUOTA_UNITS, video_id=video_id, note="videos.insert quota units")
         res = uploader.resume_upload(session, video)

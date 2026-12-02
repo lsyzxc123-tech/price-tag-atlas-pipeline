@@ -277,3 +277,35 @@ def test_rejected_long_cut_falls_back_to_the_usual_length(env, con, cpi, sample_
     assert r["result"] == "OK", r
     assert asked == ["L", None] and "plan_long_cut_rejected" in [s["step"] for s in r["steps"]]
     assert next(s for s in r["steps"] if s["step"] == "plan")["length_variant"] == "S"
+
+
+def test_title_band_experiment_assigns_in_pairs_and_crosses_the_style_experiment(con):
+    from pta.agents import analyst
+    assert analyst.next_title_variant(con, "short") == "N"  # not registered: no band
+    analyst.register_experiments(con)
+    assert con.execute("SELECT 1 FROM experiments WHERE id='exp007-short-title-bar'").fetchone()
+    assert "exp007-short-title-bar" not in analyst.queued(con)
+    seen = []
+    for k in range(8):
+        style_v, title_v = analyst.next_variant(con, "short"), analyst.next_title_variant(con, "short")
+        seen.append(style_v + title_v)
+        con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format, variant, title_variant) "
+                    "VALUES(?,?,'fake','SCHEDULED','short',?,?)", (f"k{k}", f"v{k}", style_v, title_v))
+    assert seen[:4] == ["AN", "BN", "AT", "BT"] and seen[4:] == seen[:4]  # every pair once in four shorts
+    assert analyst.next_title_variant(con, "long") == "N"
+    con.execute("UPDATE experiments SET result='T adopted' WHERE id='exp007-short-title-bar'")
+    assert analyst.next_title_variant(con, "short") == "T"
+    con.execute("UPDATE experiments SET result='keep N' WHERE id='exp007-short-title-bar'")
+    assert analyst.next_title_variant(con, "short") == "N"
+
+
+def test_generate_marks_the_title_band_only_when_the_title_fits(con, cpi, sample_plan, plans_dir):
+    p = new_plan(sample_plan)
+    plan = planner.generate(con, client=FakeClient([json.dumps({**p, "title_bar": False})]), data={"cpi_u": (cpi, META)},
+                            title_bar=True, save=False)
+    assert plan["title_bar"] is True  # set by code, whatever the model wrote
+    plan = planner.generate(con, client=FakeClient([json.dumps({**p, "title_bar": True})]), data={"cpi_u": (cpi, META)}, save=False)
+    assert "title_bar" not in plan
+    long = {**p, "titles": [p["titles"][0] + " WHEN NOBODY WAS WATCHING IT, MONTH AFTER MONTH AFTER MONTH", p["titles"][1]]}
+    plan = planner.generate(con, client=FakeClient([json.dumps(long)]), data={"cpi_u": (cpi, META)}, title_bar=True, save=False)
+    assert "title_bar" not in plan  # too long for the band: made without it
