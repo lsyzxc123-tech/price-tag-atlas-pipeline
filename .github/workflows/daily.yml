@@ -36,6 +36,9 @@ on:
       format:
         description: "요일과 상관없이 이 형식으로 1편만 만들 때 short 또는 long. test 환경 전용"
         required: false
+      production:
+        description: "예약 실행(06:17 KST)이 빠진 날 그날의 정식 제작을 대신 돌리려면 yes. 다른 칸은 비운다. PTA_AUTORUN이 true일 때만 되고, 정지 장치·하루 상한·예산 상한은 예약 실행과 같다"
+        required: false
       resume:
         description: "자동 정지를 풀고 실행하려면 yes (원인을 고친 뒤에만)"
         required: false
@@ -58,7 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      APP_ENV: ${{ vars.PTA_ENV || (github.event.schedule == '17 21 * * *' && 'prod' || 'test') }} # 정기 제작만 prod(검수 통과분을 정책대로 예약 공개). 수동 실행·공개 확인은 test(항상 비공개)
+      # 정기 제작과, PTA_AUTORUN이 켜진 상태에서 production=yes로 돌린 수동 실행만 prod(검수 통과분을 정책대로 예약 공개). 그 밖의 수동 실행·공개 확인은 test(항상 비공개)
+      APP_ENV: ${{ vars.PTA_ENV || ((github.event.schedule == '17 21 * * *' || (inputs.production == 'yes' && vars.PTA_AUTORUN == 'true')) && 'prod' || 'test') }}
       # 비워 두면 코드 기본값: 제목 결정·대본 claude-opus-5-5, 벤치마크 요약 claude-haiku-5-5
       PTA_MODEL_PACKAGING: ${{ vars.PTA_MODEL_PACKAGING }}
       PTA_MODEL_SCRIPT: ${{ vars.PTA_MODEL_SCRIPT }}
@@ -71,6 +75,7 @@ jobs:
       RETIRE: ${{ inputs.retire }}
       CHAPTERS: ${{ inputs.chapters }}
       CONFIRM: ${{ inputs.confirm }}
+      PRODUCTION: ${{ inputs.production }}
       METRIC: ${{ inputs.metric }}
       SCHEDULE: ${{ github.event.schedule }}
       PTA_MODEL_REVIEW: ${{ vars.PTA_MODEL_REVIEW }}
@@ -127,6 +132,12 @@ jobs:
           set -e
           pta init
           if [ "$RESUME" = "yes" ]; then pta resume; fi
+          if [ "$PRODUCTION" = "yes" ]; then
+            # The scheduled production, started by hand on a day the schedule did not start. Nothing else may be asked for
+            # in the same run, and it stays a private test unless the owner's switch (PTA_AUTORUN) is on.
+            [ -z "$TOPIC$FORMAT$REDESCRIBE$RELEASE$RETIRE$CHAPTERS$CONFIRM$METRIC$REDO" ] || { echo "production=yes는 다른 칸을 비우고 쓴다"; exit 2; }
+            [ "$APP_ENV" = "prod" ] || { echo "production=yes는 PTA_AUTORUN이 true일 때만 된다"; exit 2; }
+          fi
           if [ "$CONFIRM" = "yes" ] || { [ -n "$SCHEDULE" ] && [ "$SCHEDULE" != "17 21 * * *" ]; }; then
             pta confirm
           elif [ -n "$METRIC" ]; then
