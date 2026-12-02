@@ -264,6 +264,12 @@ def release(video_id: str, con: sqlite3.Connection, *, uploader=None, now: dt.da
         raise Hold("the reviewed file is not the file on YouTube; upload this render first")
     if row["status"] != "PRIVATE":
         raise Hold(f"upload is {row['status']}, not PRIVATE; nothing changed")
+    for other in con.execute("SELECT platform_video_id FROM publications WHERE video_id=? AND platform_video_id IS NOT NULL "
+                             "AND upload_key<>? AND status IN ('SCHEDULED','PUBLIC')", (video_id, key)):
+        live = uploader.find_video(other["platform_video_id"])
+        if live and (live.get("privacy") != "private" or live.get("publish_at")):
+            raise Hold(f"an earlier upload of {video_id} ({other['platform_video_id']}) is public or scheduled on YouTube; "
+                       "releasing this one would publish the same video twice. Nothing changed")
     at, slot = next_slot(now, policy)
     publish_at = at.strftime("%Y-%m-%dT%H:%M:%SZ")
     seen = uploader.find_video(row["platform_video_id"])
@@ -306,7 +312,11 @@ def retire_superseded(video_id: str, con: sqlite3.Connection, *, uploader=None, 
         seen = uploader.find_video(pid)
         if seen is None:
             con.execute("UPDATE publications SET status='REMOVED' WHERE upload_key=?", (r["upload_key"],))
-        elif r["status"] != "PRIVATE" or seen.get("privacy") != "private" or seen.get("channel_id") != mine or pid == newest:
+        elif (seen.get("privacy") != "private" or seen.get("channel_id") != mine or pid == newest or r["status"] == "PUBLIC"
+              or (r["status"] == "SCHEDULED" and seen.get("publish_at"))):
+            # A schedule on our record that YouTube still holds is live and is never deleted. One that YouTube shows as
+            # private with no publish time was pulled back by hand in Studio (the owner held l005 on 2026-12-02 to have
+            # it remade): it is a replaced private upload like any other.
             out["kept"].append(pid)
             log.info(f"kept {pid}: record {r['status']}, YouTube {seen.get('privacy')}, publish time {seen.get('publish_at')}",
                      extra={"video_id": video_id})

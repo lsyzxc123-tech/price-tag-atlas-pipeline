@@ -209,6 +209,23 @@ def test_only_superseded_private_uploads_of_ours_are_deleted(reviewed, con):
     st = dict(con.execute("SELECT platform_video_id, status FROM publications").fetchall())
     assert st == {first: "PRIVATE", "old_private": "REMOVED", "orphan_schedule": "REMOVED", "old_scheduled": "SCHEDULED",
                   "already_gone": "REMOVED"}
+    # the owner pulls that schedule back in Studio (private, no publish time): now it is a replaced private upload
+    fake.videos["old_scheduled"]["publish_at"] = None
+    assert publisher.retire_superseded(reviewed, con, uploader=fake)["deleted"] == ["old_scheduled"]
+    assert "old_scheduled" not in fake.videos
+    assert con.execute("SELECT status FROM publications WHERE platform_video_id='old_scheduled'").fetchone()[0] == "REMOVED"
+
+
+def test_release_holds_while_an_earlier_upload_of_the_video_is_live(reviewed, con):
+    fake = youtube.FakeUploader()
+    first = publisher.publish(reviewed, con, uploader=fake, now=NOW, env="test", policy=POLICY)["platform_video_id"]
+    fake.videos["old_live"] = dict(fake.videos[first], id="old_live", publish_at="2026-12-05T12:00:00Z")
+    con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format, platform_video_id, created_at) "
+                "VALUES('k9',?,'youtube','SCHEDULED','short','old_live','2026-11-30 00:00:00')", (reviewed,))
+    assert reviewer.review(reviewed, con, env="test", client=FakeClient([json.dumps({"issues": []})]))["verdict"] == "PASS"
+    with pytest.raises(publisher.Hold, match="publish the same video twice"):
+        publisher.release(reviewed, con, uploader=fake, now=NOW, env="test", policy=POLICY)
+    assert fake.videos[first]["publish_at"] is None
 
 
 def test_corrected_plans_follow_the_schema_and_say_what_the_caption_shows():
