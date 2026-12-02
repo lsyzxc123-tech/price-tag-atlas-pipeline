@@ -89,3 +89,19 @@ def test_each_stop_cause_has_its_own_line():
     assert "이번 달 예산을 다 씀" in line("planner: monthly cap: 49.80+0.90 > 50.0")
     assert "하루·영상당 예산" in line("planner: daily cap: 5.80+0.90 > 6.0")
     assert "쿼터를 다 씀" in line("publish: upload rejected: HTTP 403: quotaExceeded")
+
+
+def test_dated_reminders_show_only_near_their_date(tmp_path, monkeypatch):
+    import datetime as dt
+    from pta.agents import daily
+    from pta.core import config
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "reminders.json").write_text(json.dumps([{"date": "2027-03-02", "text": "토큰 갱신"}]))
+    monkeypatch.setattr(config, "OPS", tmp_path)
+    assert daily.reminder_lines(dt.date(2027, 2, 22)) == []
+    assert daily.reminder_lines(dt.date(2027, 2, 23)) == ["기한 알림(2027-03-02, 7일 남음): 토큰 갱신"]
+    assert "1일 지남" in daily.reminder_lines(dt.date(2027, 3, 3))[0] and daily.reminder_lines(dt.date(2027, 3, 6)) == []
+    out = [{"result": "HOLD", "env": "prod", "reason": "publish limits reached", "steps": []}]
+    assert "기한 알림" in daily.message(out, today=dt.date(2027, 3, 1))
+    (tmp_path / "config" / "reminders.json").write_text("not json")
+    assert daily.reminder_lines(dt.date(2027, 3, 1)) == []

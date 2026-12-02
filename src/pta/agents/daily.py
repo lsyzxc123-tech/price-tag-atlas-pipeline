@@ -187,7 +187,25 @@ def run_day(con: sqlite3.Connection, max_videos: int = 2, **kw) -> list[dict]:
     return outs
 
 
-def message(outs: list[dict], tz: str = "Asia/Seoul") -> str:
+def reminder_lines(today: dt.date | None = None) -> list[str]:
+    """Dated things only the owner can do, such as renewing a token before it expires: OPS/config/reminders.json,
+    a list of {"date": "YYYY-MM-DD", "text": ..., "days_before": 7}. Said every day from `days_before` days ahead
+    until three days after the date. A missing or broken file says nothing: it must never stop the summary."""
+    try:
+        items = json.loads((config.OPS / "config" / "reminders.json").read_text())
+        today = today or dt.datetime.now(publisher.ZoneInfo("Asia/Seoul")).date()
+        lines = []
+        for it in items:
+            left = (dt.date.fromisoformat(it["date"]) - today).days
+            if -3 <= left <= int(it.get("days_before", 7)):
+                when = f"{left}일 남음" if left > 0 else "오늘" if left == 0 else f"{-left}일 지남"
+                lines.append(f"기한 알림({it['date']}, {when}): {str(it['text'])[:200]}")
+        return lines
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def message(outs: list[dict], tz: str = "Asia/Seoul", today: dt.date | None = None) -> str:
     """The owner's summary of one day's runs: what was scheduled, why a run stopped, and the cost warning."""
     lines = []
     for o in outs:
@@ -217,6 +235,7 @@ def message(outs: list[dict], tz: str = "Asia/Seoul") -> str:
     warn = next((o["budget_warning"] for o in reversed(outs) if o.get("budget_warning")), None)
     if warn:
         lines.append(warn)
+    lines += reminder_lines(today)
     return f"[Price Tag Atlas · {outs[0]['env']}]\n" + "\n".join(lines)
 
 
