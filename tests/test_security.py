@@ -173,3 +173,15 @@ def test_guard_stays_out_of_the_way(tmp_path, monkeypatch):
     assert guard(tmp_path, monkeypatch, "s3", "src/pta/render/x.py", "x = 1\n").returncode == 0
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(ROOT))
     assert subprocess.run([sys.executable, str(GUARD)], input="not json", capture_output=True, text=True).returncode == 0
+
+
+def test_a_manual_run_publishes_only_behind_the_owner_switch():
+    """production=yes starts the scheduled production by hand. It may reach prod only while PTA_AUTORUN is on, alone."""
+    text = (ROOT / ".github/workflows/daily.yml").read_text()
+    env = next(l for l in text.splitlines() if l.strip().startswith("APP_ENV:"))
+    assert "(inputs.production == 'yes' && vars.PTA_AUTORUN == 'true')" in env
+    assert env.count("'prod'") == 1 and "inputs.production == 'yes' ||" not in env
+    guard = text.split('if [ "$PRODUCTION" = "yes" ]; then', 1)[1].split("\n          fi\n", 1)[0]
+    assert '[ "$APP_ENV" = "prod" ] ||' in guard and "exit 2" in guard
+    for other in ("TOPIC", "FORMAT", "REDESCRIBE", "RELEASE", "RETIRE", "CHAPTERS", "CONFIRM", "METRIC", "REDO"):
+        assert f"${other}" in guard
