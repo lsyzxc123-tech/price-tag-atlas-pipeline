@@ -119,6 +119,13 @@ def test_same_video_twice_uploads_once(reviewed, con):
     assert r["duplicate"] and s.inserts == 1
 
 
+def test_upload_row_is_dated_by_the_run_clock(reviewed, con):
+    """The limits count rows by `created_at`. Dated by the database clock instead, tests that move `now` failed on the
+    one real day that matched (2026-12-03 KST: 'daily limit reached for short: 1/1')."""
+    pub(reviewed, con, FakeServer())
+    assert con.execute("SELECT created_at FROM publications").fetchone()[0] == "2026-12-01 03:00:00"
+
+
 def test_interrupted_upload_resumes_from_server_offset(reviewed, con):
     s = FakeServer(drop_after=1000)
     r = pub(reviewed, con, s)

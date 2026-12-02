@@ -1,5 +1,5 @@
 name: tests-full
-# Full suite with rendering (about 16 minutes): pull requests that touch rendering, production, review or packaging,
+# Full suite with rendering (about 16 minutes): pull requests that touch rendering, production, review, packaging or publishing,
 # once a week, and by hand.
 on:
   pull_request:
@@ -9,6 +9,7 @@ on:
       - "src/pta/agents/reviewer.py"
       - "src/pta/agents/packager.py"
       - "src/pta/agents/editor.py"
+      - "src/pta/agents/publisher.py"
       - "src/pta/adapters/tts_kokoro.py"
       - "src/pta/plan.py"
       - "assets/**"
@@ -17,6 +18,8 @@ on:
       - "tests/test_render.py"
       - "tests/test_reviewer.py"
       - "tests/test_packaging.py"
+      - "tests/test_publish.py"
+      - "tests/test_upload_extras.py"
       - "tests/test_editor.py"
       - "tests/test_planner.py"
       - "ops.sample/**"
