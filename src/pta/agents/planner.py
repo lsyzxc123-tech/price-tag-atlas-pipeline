@@ -1,0 +1,422 @@
+"""Planner (SYSTEM_SPEC 6.2): the Claude API writes plan.json, Python computes every number and checks the result.
+
+The model never supplies a computed value: it writes expressions, `fill_values` evaluates them and the
+same checks the Reviewer uses decide whether the plan is accepted. At most two revision rounds.
+"""
+from __future__ import annotations
+
+import difflib
+import json
+import re
+import sqlite3
+from pathlib import Path
+
+import jsonschema
+
+from .. import calc
+from .. import plan as planmod
+from ..adapters import claude_api
+from ..adapters.datasets import registry, store
+from ..core import config
+from ..core.log import get_logger
+from ..render import frames
+from . import benchmark, learner, reviewer, scorecard
+
+log = get_logger("planner")
+MAX_REVISIONS = 2
+MAX_TOKENS = {"short": 16000, "long": 40000}
+MAX_TOKENS_L = 72000  # the longer long-form cut of exp005 (about twice the script)
+SECONDS_PER_WORD = 0.34  # Kokoro af_heart, measured on the first three videos
+PLANS = config.OPS / "plans"
+PACKAGING = True  # decide title, promise and key number before the script is written
+PACKAGING_TOKENS = 3000
+# Dataset names are quoted strings. The first real run (2026-12-01) lost all three packaging candidates because
+# this line showed them bare and the model wrote s(acs_metro_rent,'...').
+EXPR_DOC = ("Functions: s('dataset','key'), yoy('dataset','YYYY-MM'), pct(new,old), avg('dataset','YYYY'), "
+            "down_years('dataset'), last_down_year('dataset'), neg_months('dataset','YYYY-MM','YYYY-MM'), round, abs, min, max "
+            "and + - * / **. The dataset name is always a quoted string, e.g. s('cpi_u','2026-10').")
+EXAMPLES = {"short": "s001-cpi-100-dollars.json", "long": "l001-cpi-100-dollars-by-decade.json"}
+
+
+class PlanRejected(RuntimeError):
+    def __init__(self, problems: list[str]):
+        super().__init__("; ".join(problems[:5]))
+        self.problems = problems
+
+
+def available_datasets() -> dict:
+    """Datasets cached on this machine: only these may be used in a plan."""
+    out = {}
+    for ds in registry.DATASETS:
+        try:
+            out[ds] = store.load(ds)
+        except FileNotFoundError:
+            continue
+    return out
+
+
+def next_id(con: sqlite3.Connection, fmt: str) -> str:
+    used = {r["video_id"] for r in con.execute("SELECT video_id FROM scripts")} | {p.stem for p in PLANS.glob("*.json")}
+    nums = [int(m.group(1)) for v in used if (m := re.match(rf"{fmt[0]}(\d{{3}})", v))]
+    return f"{fmt[0]}{max(nums, default=0) + 1:03d}"
+
+
+def catalog(data: dict) -> str:
+    cat = []
+    for ds, (series, meta) in data.items():
+        keys = sorted(series)
+        shown = ", ".join(keys) if len(keys) <= 40 else f"{keys[0]} ... {keys[-1]} ({len(keys)} monthly keys 'YYYY-MM')"
+        cat.append(f"- {ds}: {meta['title']} ({meta['publisher']}). Keys: {shown}. {meta.get('caveats') or ''}")
+    if "oews_metro_median" in data:
+        cat.append("  oews key = '<SOC>@<CBSA>'. SOC: " + json.dumps(registry.OEWS_OCCUPATIONS) + " CBSA: " + json.dumps(registry.METROS))
+    return "\n".join(cat)
+
+
+def system_prompt(fmt: str, data: dict) -> str:
+    schema = (config.ROOT / "contracts" / "plan.schema.json").read_text()
+    return "\n\n".join([
+        "You plan one video for the YouTube channel Price Tag Atlas: English explainers on the cost of living, built only "
+        "from public statistics. Your whole reply is one JSON object that follows the plan schema. No prose, no code fence.",
+        "# Rules (written in Korean for the operators; the video itself is in English)\n" + config.prompt("planner"),
+        "# Schema\n" + schema,
+        "# Datasets you may use (no others exist)\n" + catalog(data),
+        "# Expressions\n" + EXPR_DOC + " Never write a computed `value` yourself: leave it out and it is filled in by code. "
+        "Every number in a caption or on screen must equal a data point rounded to the digits shown, and the line's "
+        "`facts` must list the data points it uses.",
+        "# Scene reference\nThe example below shows the parameters of each scene type. Use only parameters that appear "
+        "in it. It is a format reference: your video needs its own question, numbers, hook and conclusion.\n"
+        + (PLANS / EXAMPLES[fmt]).read_text(),
+    ])
+
+
+def packaging_system() -> str:
+    return config.prompt("packaging")
+
+
+def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, data: dict, client=None) -> dict | None:
+    """Step before the script: three title/promise/key-number candidates, one chosen. The key number is
+    computed here from the dataset, so the promise is true before a line of script exists.
+    Returns None when no candidate survives the checks; the plan is then written without this step."""
+    system = "\n\n".join([packaging_system(), "# Datasets (no others exist)\n" + catalog(data), "# Expressions\n" + EXPR_DOC])
+    past = con.execute("SELECT hook, title, insight FROM scripts ORDER BY created_at DESC, rowid DESC LIMIT 30").fetchall()
+    user = [f'Video "{video_id}", format "{fmt}".', f"Topic: {topic}" if topic else
+            "Choose the question yourself. Prefer the job-by-city calculation angle when that data is listed."]
+    if past:
+        user.append("Already made. Choose a different question, a different title structure and a different finding:\n"
+                    + "\n".join(f"- {r['title'] or r['hook']}" + (f" ({r['insight']})" if r["insight"] else "") for r in past))
+    if "oews_metro_median" in data and not reviewer.series_closed(con, "paycheck-vs-rent", video_id):
+        user.append('Fixed series, allowed here: one candidate may be titled "Paycheck vs Rent: <occupation>, <city>". It is the only '
+                    "title structure that may repeat. Its occupation, city, key number and finding must differ from every earlier episode.")
+    ctx = benchmark.planner_context(con)
+    if ctx:
+        user.append(ctx)
+    if learned := learner.planner_context(con):
+        user.append(learned)
+    if fix := scorecard.planner_context(con, fmt, only={"title"}):
+        user.append(fix)
+    msg = claude_api.complete(con, system, [{"role": "user", "content": "\n\n".join(user)}], max_tokens=PACKAGING_TOKENS,
+                              effort="low", video_id=video_id, client=client, stage="packaging")
+    try:
+        reply = parse(claude_api.text_of(msg))
+    except ValueError:
+        log.warning("packaging reply is not JSON; continuing without it", extra={"video_id": video_id})
+        return None
+    load = lambda ds: data[ds][0]  # noqa: E731
+    schema = json.loads(planmod.SCHEMA_PATH.read_text())["properties"]["thumbnail"]["properties"]
+    good, dropped = [], []
+    for i, c in enumerate(reply.get("candidates") or []):
+        try:
+            title, key, th = str(c["title"]).strip(), c["key"], c.get("thumbnail") or {}
+            name, dec = str(key["name"]), int(key.get("decimals", 0))
+            if not re.fullmatch(r"[a-z][a-z0-9_]{1,30}", name) or not 0 <= dec <= 3:
+                raise ValueError("bad key name or decimals")
+            value = calc.evaluate(str(key["expr"]), load)
+            if not 8 <= len(title) <= 100 or title.isupper():
+                raise ValueError("title length or all caps")
+            for v, d, _ in reviewer.tokens(title):  # a title may carry the key number, years and round example amounts only
+                if not (planmod.round_half_up(abs(value), d) == v or (d == 0 and 1900 <= v <= 2100) or (d == 0 and v >= 100 and v % 50 == 0)):
+                    raise ValueError(f"title number {v:g} is not the key number")
+            text = f"{title} {th.get('label', '')} {th.get('kicker', '')}".lower()
+            if any(re.search(p, text) for p in reviewer.BANNED + reviewer.ADVICE):
+                raise ValueError("banned or advice wording")
+            if benchmark.too_close(title, con):
+                raise ValueError("title is too close to another channel's title")
+            series = reviewer.series_of(title)
+            if series and reviewer.series_closed(con, series, video_id):
+                raise ValueError("the series already has its episodes for this week")
+            for r in past:
+                if series and reviewer.series_of(r["title"]) == series:
+                    continue
+                if r["title"] and difflib.SequenceMatcher(None, reviewer.hook_shape(title), reviewer.hook_shape(r["title"])).ratio() >= reviewer.TITLE_LIMIT:
+                    raise ValueError("title structure repeats an earlier video")
+            if th.get("prefix", "") not in schema["prefix"]["enum"] or th.get("suffix", "") not in schema["suffix"]["enum"]:
+                raise ValueError("thumbnail prefix or suffix not allowed")
+            if not 3 <= len(str(th.get("label", ""))) <= 40 or len(str(th.get("kicker", ""))) > 32:
+                raise ValueError("thumbnail label or kicker length")
+        except Exception as e:  # noqa: BLE001  one bad candidate must not sink the others
+            dropped.append(f"{i}: {type(e).__name__}: {e}"[:120])
+            continue
+        good.append({"index": i, "title": title, "promise": str(c.get("promise", ""))[:240], "name": name, "expr": str(key["expr"]),
+                     "decimals": dec, "value": value, "thumbnail": {"prefix": th.get("prefix", ""), "suffix": th.get("suffix", ""),
+                                                                    "label": str(th["label"]), "kicker": str(th.get("kicker", ""))}})
+    if dropped:
+        log.warning(f"packaging candidates dropped: {dropped}", extra={"video_id": video_id})
+    if not good:
+        return None
+    chosen = next((g for g in good if g["index"] == reply.get("pick")), good[0])
+    chosen["rejected_titles"] = [g["title"] for g in good if g is not chosen]
+    return chosen
+
+
+def apply_packaging(plan: dict, pk: dict) -> None:
+    """Write the decision into the plan by code, so the model cannot drift from it."""
+    plan["titles"][0] = pk["title"]
+    plan["data_points"][pk["name"]] = {"expr": pk["expr"], "note": "key number promised by the title"}
+    plan["packaging"] = {"title": pk["title"], "promise": pk["promise"], "key": pk["name"], "rejected_titles": pk["rejected_titles"]}
+    if plan.get("format") == "long":
+        plan["thumbnail"] = {"number": f"@{pk['name']}|{pk['decimals']}", **{k: v for k, v in pk["thumbnail"].items() if v or k == "label"}}
+    else:
+        plan.pop("thumbnail", None)
+
+
+def brief(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, pk: dict | None = None) -> str:
+    past = con.execute("SELECT video_id, format, hook, occupation, region, title, datasets, insight, scenes, music FROM scripts "
+                       "ORDER BY created_at DESC, rowid DESC LIMIT 30").fetchall()
+    # what code turned back before; viewer-side lessons come separately from the learner so rejects cannot crowd them out
+    lessons = con.execute("SELECT kind, text FROM lessons WHERE kind IN ('review_fail','planner_reject') ORDER BY id DESC LIMIT 6").fetchall()
+    lines = [f'Write the plan for video_id "{video_id}", format "{fmt}".',
+             f"Topic: {topic}" if topic else "Choose the question yourself. Prefer the job-by-city calculation angle when that data is listed."]
+    if past:
+        lines.append("Already published or planned, do not repeat their question, hook shape, or the latest occupation and city:\n"
+                     + "\n".join(f"- {r['video_id']}: {r['hook']} [{r['occupation'] or '-'} / {r['region'] or '-'}]" for r in past))
+        told = [f"- {r['video_id']}: {r['insight']}" for r in past if r["insight"]]
+        if told:
+            lines.append("What earlier videos already told the viewer. Your `insight` must be something else:\n" + "\n".join(told))
+        same = [r for r in past if r["format"] == fmt and r["scenes"]][:5]
+        if same:
+            lines.append("Each video needs its own shape. Do not reuse these scene sequences or open the same way, use a different "
+                         "bpm/progression from the latest one, and build on a different dataset when one is listed:\n"
+                         + "\n".join(f"- {r['video_id']}: scenes {r['scenes']}; music {r['music']}; data {r['datasets']}" for r in same))
+    if lessons:
+        lines.append("Problems code found in earlier plans, do not repeat them:\n" + "\n".join(f"- ({r['kind']}) {r['text']}" for r in lessons))
+    if learned := learner.planner_context(con):
+        lines.append(learned)
+    if fix := scorecard.planner_context(con, fmt, video_id):  # the one remedy under test; records this video as made under it
+        lines.append(fix)
+    if pk:
+        n = reviewer.OPENING_LINES[fmt]
+        lines.append(
+            "Packaging was decided before this script and is fixed:\n"
+            f"- Title A: {pk['title']}\n- Promise: {pk['promise']}\n"
+            f"- Key number: data point `{pk['name']}` = {pk['expr']} (computes to {pk['value']:.4f}, shown with {pk['decimals']} decimals)\n"
+            f"Write the script to keep that promise: include the data point `{pk['name']}` with exactly that expr, and state the "
+            f"number within the first {n} lines (list `{pk['name']}` in that line's facts and show it in the caption or scene). "
+            "titles[1] is your own second wording of the same promise. Do not write `packaging` or `thumbnail`; code adds them.")
+    elif ctx := benchmark.planner_context(con):
+        lines.append(ctx)
+    lines.append("Write `insight`: one sentence with the single new thing this video tells the viewer, and `facts` naming the "
+                 "data points it rests on (at least one computed from a dataset and used in the script).")
+    return "\n\n".join(lines)
+
+
+def parse(text: str) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ValueError("no JSON object in the reply")
+    return json.loads(m.group(0))
+
+
+
+def description_problems(plan: dict) -> list[str]:
+    """`description` is the two lines a viewer sees under the video: one hook, no method notes, and only
+    numbers that are data points. Sources and caveats are added by the packager below it."""
+    from . import packager
+    text = plan.get("description", "")
+    out = []
+    if not text.strip() or len(text) > packager.LEAD_MAX:
+        out.append(f"description is {len(text)} characters; write 1-2 viewer-facing sentences, at most {packager.LEAD_MAX} "
+                   "(the question and the key number; no method, no source names)")
+    allv = list(plan["data_points"].values())
+    out += [f"description number {tok[0]:g} has no data point" for tok in reviewer.tokens(text) if not reviewer._matches(tok, allv)]
+    return out
+
+
+def problems(plan: dict, con: sqlite3.Connection, data: dict) -> tuple[list[str], dict | None]:
+    """Everything that can be checked before rendering. Returns (problems, filled plan)."""
+    try:
+        jsonschema.validate(plan, json.loads(planmod.SCHEMA_PATH.read_text()))
+    except jsonschema.ValidationError as e:
+        return [f"schema: {e.message[:300]} at {'/'.join(map(str, e.absolute_path))}"], None
+    unknown = sorted({s["dataset"] for s in plan["sources"]} - set(data))
+    if unknown:
+        return [f"unknown or unavailable dataset: {unknown}"], None
+    load = lambda ds: data[ds][0]  # noqa: E731
+    for dp in plan["data_points"].values():
+        dp.pop("value", None) if "expr" in dp else None
+    try:
+        filled = planmod.fill_values(plan, load)
+        resolved = planmod.resolve(filled)
+    except Exception as e:  # noqa: BLE001
+        return [f"data points: {e}"], None
+    out = list(reviewer.check_numbers(resolved, load))
+    for kind, hits in reviewer.check_language(filled).items():
+        out += [f"{kind} wording: {h!r}" for h in hits]
+    out += reviewer.check_originality(filled, con)
+    out += reviewer.check_packaging_numbers(filled) + reviewer.check_promise(filled) + reviewer.check_insight(filled)
+    out += rotation_problems(filled, con, data)
+    out += [f"title is too close to another channel's title: {t!r}" for t in filled["titles"] if benchmark.too_close(t, con)]
+    out += description_problems(filled)
+    words = sum(len(line["say"].split()) for line in filled["script"])
+    lo, hi = reviewer.length_limits(filled)[0]
+    if not lo <= words <= hi:
+        out.append(f"{words} spoken words, expected {lo}-{hi}")
+    if not filled["source_line"].lower().startswith("source"):
+        out.append("source_line must start with 'Source'")
+    if not filled["disclosure"]["ai_voice"] or filled["disclosure"]["realistic_synthetic_footage"]:
+        out.append("disclosure must be ai_voice=true, realistic_synthetic_footage=false")
+    if not out:  # draw three moments of every line: catches bad scene parameters and text off the frame
+        try:
+            tl = frames.timeline(resolved, [len(line["say"].split()) * SECONDS_PER_WORD / float(line.get("speed", 1))
+                                            for line in resolved["script"]])
+            out += reviewer.check_layout(resolved, tl, load) + reviewer.check_intro(filled, tl)
+        except Exception as e:  # noqa: BLE001
+            out.append(f"a scene cannot be drawn: {type(e).__name__}: {e}")
+    return out, filled
+
+
+def editor_problems(con: sqlite3.Connection, filled: dict, data: dict, client, vid: str) -> list[str]:
+    """What the editor finds in the text of a plan that passed the code checks. A pass that cannot run is not a
+    problem with the plan: the reviewer runs the editor again on the render, and holds the video if it cannot."""
+    from . import editor, producer
+    try:
+        metas = {ds: data[ds][1] for ds in producer.used_datasets(filled) if ds in data}
+        issues = editor.read_text(con, filled, planmod.resolve(filled), metas, client=client, video_id=vid)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"editor could not read the plan before rendering: {type(e).__name__}: {str(e)[:160]}", extra={"video_id": vid})
+        return []
+    return [f"{i['kind']} at {i['where']}: {i['quote']!r} - {i['problem']}" for i in issues]
+
+
+def rotation_problems(plan: dict, con: sqlite3.Connection, data: dict) -> list[str]:
+    """When more than one dataset is on hand, a third video in a row on the same data is turned back."""
+    if len(data) < 2:
+        return []
+    mine = json.dumps(sorted({s["dataset"] for s in plan["sources"]}))
+    last = [r["datasets"] for r in con.execute("SELECT datasets FROM scripts WHERE format=? AND video_id<>? ORDER BY created_at DESC, "
+                                               "rowid DESC LIMIT 2", (plan["format"], plan["video_id"]))]
+    if len(last) == 2 and last[0] == last[1] == mine:
+        return [f"the last two {plan['format']} videos used the same datasets {mine}: build this one on a different dataset"]
+    return []
+
+
+def long_cut_brief() -> str:
+    return "\n\n" + config.prompt("long_cut", words=f"{reviewer.WORDS_L[0]}-{reviewer.WORDS_L[1]}",
+                                  minutes=f"{reviewer.SECONDS_L[0] / 60:.0f}-{reviewer.SECONDS_L[1] / 60:.0f}")
+
+
+def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None = None, client=None,
+             data: dict | None = None, save: bool = True, variant: str | None = None,
+             length: str | None = None, env: str | None = None) -> Path | dict:
+    """Ask the model for a plan, check it, send the problems back up to twice. Raises PlanRejected if it never passes.
+    In the environments where the reviewer runs the editor pass, the editor also reads the plan here, before rendering."""
+    env = env or config.APP_ENV
+    data = data if data is not None else available_datasets()
+    if not data:
+        raise RuntimeError("no dataset is cached; run `pta fetch <dataset>` first")
+    vid = next_id(con, fmt)
+    system = system_prompt(fmt, data)
+    pk = decide_packaging(con, fmt, vid, topic, data, client) if PACKAGING else None
+    long_cut = fmt == "long" and length == "L"
+    messages: list[dict] = [{"role": "user", "content": brief(con, fmt, vid, topic, pk) + (long_cut_brief() if long_cut else "")}]
+    found: list[str] = []
+    for attempt in range(MAX_REVISIONS + 1):
+        msg = claude_api.complete(con, system, messages, max_tokens=MAX_TOKENS_L if long_cut else MAX_TOKENS[fmt], video_id=vid, client=client)
+        try:
+            if msg.stop_reason == "max_tokens":
+                raise ValueError("reply was cut off; write a shorter plan")
+            plan = parse(claude_api.text_of(msg))
+            plan["video_id"] = vid
+            plan.pop("style_variant", None)
+            plan.pop("packaging", None)
+            plan.pop("length_variant", None)
+            if long_cut:
+                plan["length_variant"] = "L"
+            if pk:
+                apply_packaging(plan, pk)
+            if variant and variant != "A":
+                plan["style_variant"] = variant
+            found, filled = problems(plan, con, data)
+            if not found and filled and env in reviewer.EDITOR_ENVS:
+                found = editor_problems(con, filled, data, client, vid)
+        except ValueError as e:
+            found, filled = [f"reply is not valid JSON: {e}"], None
+        if not found and filled:
+            if not save:
+                return filled
+            path = PLANS / f"{vid}-{re.sub(r'[^a-z0-9]+', '-', filled['topic'].lower()).strip('-')[:40]}.json"
+            path.write_text(json.dumps(filled, indent=2, ensure_ascii=False) + "\n")
+            log.info(f"plan accepted after {attempt} revision(s): {path.name}", extra={"video_id": vid})
+            return path
+        log.warning(f"plan attempt {attempt + 1} has {len(found)} problem(s)", extra={"video_id": vid})
+        messages += [{"role": "assistant", "content": msg.content},
+                     {"role": "user", "content": "The plan was checked and these problems were found. Fix every one. A sentence that "
+                      "states something the data points and dataset notes do not establish is removed or replaced by one that "
+                      "a data point carries; do not reword it into a softer claim. Keep the word count in range "
+                      "and reply with the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])}]
+    con.execute("INSERT INTO lessons(video_id, kind, text) VALUES(?,?,?)",
+                (vid, "planner_reject", "; ".join(found[:5])[:500]))
+    con.commit()
+    raise PlanRejected(found)
+
+
+LOCKED = ("packaging", "thumbnail", "style_variant", "length_variant", "occupation", "region")
+
+
+def revise(con: sqlite3.Connection, plan_path: str | Path, issues: list[str], *, client=None, data: dict | None = None,
+           env: str | None = None) -> Path:
+    """One rewrite of a plan whose render the review turned back (owner, 2026-12-02): the findings go to the writer,
+    the corrected plan passes the same checks as a new plan, and it replaces the file under the same video id.
+    Title, packaging and thumbnail stay as decided. Raises PlanRejected when the rewrite does not pass."""
+    env = env or config.APP_ENV
+    data = data if data is not None else available_datasets()
+    path = Path(plan_path)
+    prior = json.loads(path.read_text())
+    vid, fmt = prior["video_id"], prior["format"]
+    long_cut = prior.get("length_variant") == "L"
+    key = (prior.get("packaging") or {}).get("key")
+    messages: list[dict] = [{"role": "user", "content": (
+        f'This is the plan for video_id "{vid}". It was rendered and the finished video was reviewed. The review found the '
+        "problems listed below and the video was not uploaded. Fix every one. A sentence that states something the data points "
+        "and dataset notes do not establish is removed or replaced by one that a data point carries. Change only what the "
+        "problems require: keep the question, the titles, the data points and the chapter order, and keep the word count in "
+        "range. Do not write `packaging` or `thumbnail`; code keeps them. Reply with the complete corrected JSON object only.\n\n"
+        "Problems:\n" + "\n".join(f"- {p}" for p in issues[:25]) + "\n\nPlan:\n" + json.dumps(prior, ensure_ascii=False))}]
+    system = system_prompt(fmt, data)
+    found: list[str] = []
+    for attempt in range(2):  # the rewrite, and one correction of the rewrite
+        msg = claude_api.complete(con, system, messages, max_tokens=MAX_TOKENS_L if long_cut else MAX_TOKENS[fmt], video_id=vid, client=client)
+        try:
+            if msg.stop_reason == "max_tokens":
+                raise ValueError("reply was cut off")
+            plan = parse(claude_api.text_of(msg))
+            plan["video_id"] = vid
+            plan["titles"] = [prior["titles"][0], *plan.get("titles", prior["titles"])[1:]]
+            for k in LOCKED:
+                plan.pop(k, None)
+                if k in prior:
+                    plan[k] = prior[k]
+            if key and key in prior["data_points"]:
+                plan.setdefault("data_points", {})[key] = {k: v for k, v in prior["data_points"][key].items() if k != "value"}
+            found, filled = problems(plan, con, data)
+            if not found and filled and env in reviewer.EDITOR_ENVS:
+                found = editor_problems(con, filled, data, client, vid)
+        except ValueError as e:
+            found, filled = [f"reply is not valid JSON: {e}"], None
+        if not found and filled:
+            path.write_text(json.dumps(filled, indent=2, ensure_ascii=False) + "\n")
+            log.info(f"plan rewritten after review, {attempt} correction(s): {path.name}", extra={"video_id": vid})
+            return path
+        messages += [{"role": "assistant", "content": msg.content},
+                     {"role": "user", "content": "The rewrite was checked and these problems were found. Fix every one and reply with "
+                      "the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])}]
+    raise PlanRejected(found)

@@ -1,0 +1,66 @@
+{
+ "_comment": "Per-video targets in funnel order. Higher is better for every metric listed.",
+ "judge_age_hours": 168,
+ "min_views": 100,
+ "min_peers": 2,
+ "pattern_window": 5,
+ "pattern_min_misses": 3,
+ "remedy_min_support": 2,
+ "remedy_videos": 4,
+ "remedy_window_days": 42,
+ "targets": {
+  "short": [
+   {
+    "metric": "stayed",
+    "label": "넘기지 않고 본 비율",
+    "unit": "%",
+    "target": 70,
+    "basis": "sample"
+   },
+   {
+    "metric": "finish",
+    "label": "끝까지 본 비율",
+    "unit": "%",
+    "target": 50,
+    "basis": "sample"
+   },
+   {
+    "metric": "subs_per_1k",
+    "label": "조회 1,000당 구독",
+    "unit": "명",
+    "target": 3,
+    "basis": "sample"
+   }
+  ],
+  "long": [
+   {
+    "metric": "ctr",
+    "label": "노출 클릭률",
+    "unit": "%",
+    "target": 4,
+    "basis": "sample"
+   },
+   {
+    "metric": "intro_30s",
+    "label": "30초 시점 잔존",
+    "unit": "%",
+    "target": 50,
+    "basis": "sample"
+   },
+   {
+    "metric": "avg_viewed",
+    "label": "평균 시청 비율",
+    "unit": "%",
+    "target": 40,
+    "basis": "sample"
+   },
+   {
+    "metric": "subs_per_1k",
+    "label": "조회 1,000당 구독",
+    "unit": "명",
+    "target": 3,
+    "basis": "sample"
+   }
+  ]
+ }
+}

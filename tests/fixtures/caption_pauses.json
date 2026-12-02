@@ -1,0 +1,176 @@
+[
+ {
+  "why": "l003: closure of 'tax' taken for the breath",
+  "cap": "Out of every $100 a median-paid registered nurse in the New York metro area earns before tax, about $17 go to the area's typical one-bedroom rent.",
+  "dur": 11.101,
+  "gaps": [
+   [
+    1.315,
+    1.577
+   ],
+   [
+    5.14,
+    5.577
+   ],
+   [
+    6.463,
+    6.606
+   ],
+   [
+    6.746,
+    7.251
+   ],
+   [
+    9.466,
+    9.588
+   ],
+   [
+    9.698,
+    9.843
+   ]
+  ],
+  "chunk": "about $17 go",
+  "starts_at": 7.251
+ },
+ {
+  "why": "l003 0.34 s early (review fail 2026-12-01)",
+  "cap": "On its own, 17% sounds light. It starts to look different once you stop counting in dollars and count in hours of work instead.",
+  "dur": 8.19,
+  "gaps": [
+   [
+    0.668,
+    0.823
+   ],
+   [
+    2.573,
+    3.131
+   ],
+   [
+    3.771,
+    3.908
+   ],
+   [
+    4.787,
+    4.91
+   ],
+   [
+    5.973,
+    6.276
+   ]
+  ],
+  "chunk": "look different once",
+  "starts_at": 3.908
+ },
+ {
+  "why": "l004: closure of 'report' taken for the breath",
+  "cap": "One line shows up in almost every housing report. A household is called cost-burdened when housing takes more than 30% of its income.",
+  "dur": 8.333,
+  "gaps": [
+   [
+    1.504,
+    1.628
+   ],
+   [
+    2.472,
+    2.603
+   ],
+   [
+    2.717,
+    3.399
+   ],
+   [
+    4.822,
+    4.943
+   ],
+   [
+    5.332,
+    5.666
+   ],
+   [
+    6.864,
+    7.0
+   ]
+  ],
+  "chunk": "A household is",
+  "starts_at": 3.399
+ },
+ {
+  "why": "l005 0.42 s early under the code of 2026-12-01",
+  "cap": "Take a registered nurse on the median wage in the New York metro area, and one in the Chicago metro area. Subtract a full year of median one-bedroom rent from each paycheck. New York leaves $14,454 more.",
+  "dur": 16.106,
+  "gaps": [
+   [
+    3.76,
+    4.159
+   ],
+   [
+    6.364,
+    7.043
+   ],
+   [
+    7.565,
+    7.776
+   ],
+   [
+    9.843,
+    10.163
+   ],
+   [
+    11.379,
+    12.149
+   ],
+   [
+    13.968,
+    14.276
+   ]
+  ],
+  "chunk": "Subtract a full",
+  "starts_at": 7.043
+ },
+ {
+  "why": "l005: closure of 'paychecks' taken for the breath",
+  "cap": "Start with the paychecks. These are annual median wages for registered nurses in each metro. Half of the nurses counted earn more than this, and half earn less.",
+  "dur": 9.676,
+  "gaps": [
+   [
+    0.938,
+    1.064
+   ],
+   [
+    1.187,
+    1.634
+   ],
+   [
+    5.628,
+    6.206
+   ],
+   [
+    8.457,
+    8.673
+   ]
+  ],
+  "chunk": "These are annual",
+  "starts_at": 1.634
+ },
+ {
+  "why": "l005 0.36 s early under the code of 2026-12-01",
+  "cap": "A bar longer than the rent gap means New York leaves that job more after rent. A shorter bar means Chicago does.",
+  "dur": 6.855,
+  "gaps": [
+   [
+    1.448,
+    1.826
+   ],
+   [
+    2.474,
+    2.599
+   ],
+   [
+    4.193,
+    4.902
+   ]
+  ],
+  "chunk": "gap means New",
+  "starts_at": 1.826
+ }
+]

@@ -1,0 +1,15 @@
+{
+ "_comment": "Weekly benchmark: search.list costs 100 quota units per query. Only patterns are kept, never titles.",
+ "queries": [
+  "cost of living explained",
+  "inflation explained",
+  "rent by city",
+  "salary by city",
+  "prices over time"
+ ],
+ "per_query": 10,
+ "lookback_days": 90,
+ "interval_days": 7,
+ "keep_days": 30,
+ "max_queries": 8
+}

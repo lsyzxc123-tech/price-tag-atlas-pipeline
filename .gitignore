@@ -1,0 +1,12 @@
+.env
+data/
+artifacts/
+models
+__pycache__/
+*.sqlite*
+*.egg-info/
+.pytest_cache/
+.venv*/
+.state/
+.claude/settings.local.json
+ops/

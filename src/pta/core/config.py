@@ -1,0 +1,44 @@
+"""Paths and environment. Secrets are read only by the adapters that use them (core/secrets.py loads .env)."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+# Operating data lives outside the engine: prompts, publishing policy, targets, experiments and plans. Production
+# points PTA_OPS_DIR at a private checkout; without it the small sample in ops.sample/ is used (tests, first run).
+OPS = Path(os.environ.get("PTA_OPS_DIR") or ROOT / "ops.sample")
+if not OPS.is_absolute():
+    OPS = ROOT / OPS
+
+
+def prompt(name: str, **values: str) -> str:
+    """Text of OPS/prompts/<name>.md with {{key}} placeholders filled in."""
+    text = (OPS / "prompts" / f"{name}.md").read_text().rstrip("\n")
+    for k, v in values.items():
+        text = text.replace("{{" + k + "}}", str(v))
+    return text
+
+
+def _dir(env: str, default: str) -> Path:
+    p = Path(os.environ.get(env, default))
+    return p if p.is_absolute() else ROOT / p
+
+
+APP_ENV = os.environ.get("APP_ENV", "dev")
+DATA_DIR = _dir("PTA_DATA_DIR", "data")
+ARTIFACT_DIR = _dir("PTA_ARTIFACT_DIR", "artifacts")
+MODEL_DIR = _dir("PTA_MODEL_DIR", "models")
+FONT_DIR = ROOT / "assets" / "fonts"
+DB_PATH = DATA_DIR / "app.sqlite"
+
+# Budget caps in USD (SYSTEM_SPEC 9.2). Changing these needs owner approval.
+# Owner decision 2026-12-01: Claude API may use up to $50 a month. The per-video and per-day caps were sized
+# for the worst case of an Opus long-form plan with two revisions (about $0.9 per call before the call is made).
+CAP_PER_VIDEO = 3.00
+CAP_PER_DAY = 6.00
+CAP_PER_MONTH = 50.00  # the whole budget is the Claude API; the Claude subscription is not counted (owner, 2026-12-01)
+RESERVED_MONTHLY = 0.00  # nothing is reserved up front
+CAP_LLM_MONTH = 50.00  # Claude API share of the monthly cap
+WARN_PER_MONTH = 40.00  # from here every run reports a warning; nothing stops until the cap
+POLICY_PATH = OPS / "config" / "autopublish.json"

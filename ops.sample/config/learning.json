@@ -1,0 +1,22 @@
+{
+ "_comment": "Weekly learning loop: our own retention curves and the public feeds of YouTube's official creator channels.",
+ "interval_days": 7,
+ "retention_age_hours": 168,
+ "retention_give_up_hours": 336,
+ "min_views": 100,
+ "min_videos_for_pattern": 5,
+ "feeds": [
+  {
+   "name": "YouTube Creators",
+   "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCkRfArvrzheW2E7b6SVT7vQ"
+  },
+  {
+   "name": "Creator Insider",
+   "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCGg-UqjRgzhYDPJMr-9HXCg"
+  }
+ ],
+ "feed_lookback_days": 21,
+ "max_feed_items": 20,
+ "max_notes_per_run": 5,
+ "note_days": 60
+}

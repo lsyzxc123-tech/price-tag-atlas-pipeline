@@ -1,0 +1,396 @@
+{
+  "video_id": "s001-cpi-100-dollars",
+  "format": "short",
+  "topic": "What a $100 bill from January 2020 buys in September 2026",
+  "angle": "Your own $100 bill: nobody touched it and it still lost purchasing power",
+  "conclusion": "Cooling inflation slows the climb; it does not bring prices back down.",
+  "occupation": null,
+  "region": "US",
+  "titles": [
+    "Your $100 bill quietly lost $23",
+    "What $100 from 2020 actually buys now"
+  ],
+  "description": "A $100 bill from January 2020 buys about $77 worth of January-2020 goods today. Here is the math, straight from the Consumer Price Index.",
+  "hashtags": [
+    "#inflation",
+    "#costofliving",
+    "#economy"
+  ],
+  "cta": "",
+  "source_line": "Source: BLS CPI-U (NSA) · data thru Sep 2026",
+  "sources": [
+    {
+      "dataset": "cpi_u"
+    }
+  ],
+  "disclosure": {
+    "ai_voice": true,
+    "realistic_synthetic_footage": false
+  },
+  "music": {
+    "bpm": 96,
+    "progression": 0,
+    "full_from": 2
+  },
+  "data_points": {
+    "bill": {
+      "literal": 100,
+      "why": "the $100 bill the video is about; also the index base (Jan 2020 = 100)"
+    },
+    "one": {
+      "literal": 1,
+      "why": "grid legend: one square stands for one dollar"
+    },
+    "y2010": {
+      "literal": 2010,
+      "why": "start of the comparison decade"
+    },
+    "y2020": {
+      "literal": 2020,
+      "why": "base month January 2020"
+    },
+    "y2022": {
+      "literal": 2022,
+      "why": "year of the peak 12-month change (June 2022)"
+    },
+    "y2025": {
+      "literal": 2025,
+      "why": "September 2025, start of the latest 12-month window"
+    },
+    "y2026": {
+      "literal": 2026,
+      "why": "latest month used, September 2026"
+    },
+    "y1981": {
+      "literal": 1981,
+      "why": "BLS: the June 2022 12-month increase was the largest since the period ending November 1981",
+      "evidence": "https://www.bls.gov/opub/ted/2022/consumer-prices-up-9-1-percent-over-the-year-ended-june-2022-largest-increase-in-40-years.htm"
+    },
+    "cost_now": {
+      "expr": "s('cpi_u','2026-09') / s('cpi_u','2020-01') * 100",
+      "note": "cost today of what $100 bought in Jan 2020",
+      "value": 130.61158
+    },
+    "rise": {
+      "expr": "pct(s('cpi_u','2026-09'), s('cpi_u','2020-01'))",
+      "note": "price increase Jan 2020 to Sep 2026, percent",
+      "value": 30.61158
+    },
+    "prior_decade": {
+      "expr": "pct(s('cpi_u','2020-01'), s('cpi_u','2010-01'))",
+      "note": "price increase Jan 2010 to Jan 2020, percent",
+      "value": 19.052366
+    },
+    "peak_yoy": {
+      "expr": "yoy('cpi_u','2022-06')",
+      "note": "12-month change, June 2022",
+      "value": 9.059758
+    },
+    "last_yoy": {
+      "expr": "yoy('cpi_u','2026-09')",
+      "note": "12-month change, September 2026",
+      "value": 3.737685
+    },
+    "buys": {
+      "expr": "100 / (s('cpi_u','2026-09') / s('cpi_u','2020-01'))",
+      "note": "Jan-2020 dollars that $100 buys today",
+      "value": 76.56289
+    },
+    "lost": {
+      "expr": "100 - 100 / (s('cpi_u','2026-09') / s('cpi_u','2020-01'))",
+      "note": "purchasing power lost, in Jan-2020 dollars",
+      "value": 23.43711
+    }
+  },
+  "script": [
+    {
+      "id": "hook",
+      "say": "Nobody touched your hundred dollar bill.",
+      "cap": "Nobody touched your $100 bill.",
+      "speed": 1.0,
+      "facts": [
+        "bill"
+      ],
+      "scene": {
+        "type": "bill",
+        "value": "100",
+        "pop": true
+      }
+    },
+    {
+      "id": "hook2",
+      "say": "It still lost twenty three bucks.",
+      "cap": "It still lost $23.",
+      "speed": 0.95,
+      "facts": [
+        "lost"
+      ],
+      "scene": {
+        "type": "bill",
+        "value": "100",
+        "bite_pct": "@lost|0",
+        "bite_label": "-$23",
+        "bite_at": 0.55,
+        "note": "Purchasing power, Jan 2020 → Sep 2026",
+        "note_at": 0.5
+      }
+    },
+    {
+      "id": "cart",
+      "say": "January 2020. A hundred dollars fills this cart.",
+      "cap": "January 2020. $100 fills this cart.",
+      "speed": 1.08,
+      "facts": [
+        "y2020",
+        "bill"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "JAN 2020",
+        "base": 100,
+        "appear": true,
+        "counter": {
+          "from": 100,
+          "to": 100,
+          "prefix": "$"
+        },
+        "note": "1 square = $1 of stuff"
+      }
+    },
+    {
+      "id": "cart2",
+      "say": "Same cart, September 2026?",
+      "cap": "Same cart, September 2026?",
+      "speed": 1.05,
+      "facts": [
+        "y2026"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "SEP 2026",
+        "base": 100,
+        "counter": {
+          "from": 100,
+          "to": 100,
+          "prefix": "$"
+        }
+      }
+    },
+    {
+      "id": "cart3",
+      "say": "A hundred and thirty one.",
+      "cap": "$131.",
+      "speed": 0.95,
+      "gap": 0.35,
+      "facts": [
+        "cost_now"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "SEP 2026",
+        "base": 100,
+        "add": "@rise|0",
+        "counter": {
+          "from": 100,
+          "to": "@cost_now|0",
+          "prefix": "$"
+        }
+      }
+    },
+    {
+      "id": "race",
+      "say": "That's thirty one percent in under seven years. The whole decade before? Nineteen.",
+      "cap": "That's 31% in under seven years. The whole decade before? 19%.",
+      "speed": 1.1,
+      "facts": [
+        "rise",
+        "prior_decade"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "PRICE INCREASE",
+        "fmt": "+{:.0f}%",
+        "bars": [
+          {
+            "label": "2020 → 2026",
+            "value": "@rise",
+            "color": "accent",
+            "delay": 0.0
+          },
+          {
+            "label": "2010 → 2020",
+            "value": "@prior_decade",
+            "color": "ink",
+            "delay": 2.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "spike",
+      "say": "Then 2022 hit. Prices jumped nine percent in one year. Fastest since 1981.",
+      "cap": "Then 2022 hit. Prices jumped 9.1% in one year. Fastest since 1981.",
+      "speed": 1.1,
+      "facts": [
+        "y2022",
+        "peak_yoy",
+        "y1981"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2015-01",
+        "to": "2026-09",
+        "y": [
+          -1,
+          11
+        ],
+        "ticks": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2016,
+          2018,
+          2020,
+          2022,
+          2024,
+          2026
+        ],
+        "draw_secs": 3.2,
+        "mark": {
+          "date": "2022-06",
+          "label": "9.1%",
+          "at": 2.4,
+          "caption": "Fastest since 1981"
+        }
+      }
+    },
+    {
+      "id": "rehook",
+      "say": "But here's the part that actually stings.",
+      "cap": "But here's the part that actually stings.",
+      "speed": 1.0,
+      "gap": 0.45,
+      "scene": {
+        "type": "rehook",
+        "lines": [
+          "the part",
+          "that stings"
+        ]
+      }
+    },
+    {
+      "id": "stairs",
+      "say": "When inflation cools, prices don't come down. They just climb slower.",
+      "cap": "When inflation cools, prices don't come down. They just climb slower.",
+      "speed": 1.05,
+      "gap": 0.3,
+      "scene": {
+        "type": "line_chart",
+        "title": "WHAT $100 OF JAN-2020 STUFF COSTS",
+        "dataset": "cpi_u",
+        "transform": "index",
+        "base": "2020-01",
+        "from": "2019-01",
+        "to": "2026-09",
+        "y": [
+          95,
+          135
+        ],
+        "ticks": [
+          100,
+          110,
+          120,
+          130
+        ],
+        "fmt": "${:.0f}",
+        "xticks": [
+          2019,
+          2020,
+          2021,
+          2022,
+          2023,
+          2024,
+          2025,
+          2026
+        ],
+        "draw_from": 0.55,
+        "draw_secs": 2.6,
+        "hl_from": "2022-07",
+        "callout": {
+          "text": "cooling ≠ cheaper",
+          "at": 1.6
+        }
+      }
+    },
+    {
+      "id": "last",
+      "say": "Last year? Up another three point seven percent.",
+      "cap": "Last year? Up another 3.7%.",
+      "speed": 1.05,
+      "facts": [
+        "last_yoy"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "SEP '25 → SEP '26",
+        "value": "@last_yoy",
+        "fmt": "+{:.1f}%",
+        "sub": "on top of all of it"
+      }
+    },
+    {
+      "id": "end",
+      "say": "So yeah. Your hundred is still a hundred. It just buys seventy seven dollars of 2020.",
+      "cap": "So yeah. Your $100 is still $100. It just buys $77 of 2020.",
+      "speed": 1.05,
+      "facts": [
+        "bill",
+        "buys",
+        "y2020"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "YOUR $100 TODAY BUYS",
+        "base": 100,
+        "fade": "@lost|0",
+        "fade_delay": 3.6,
+        "counter": {
+          "from": 100,
+          "to": "@buys|0",
+          "prefix": "$"
+        },
+        "sub": "of January 2020 stuff"
+      }
+    },
+    {
+      "id": "loop",
+      "say": "And nobody touched it.",
+      "cap": "And nobody touched it.",
+      "speed": 0.92,
+      "gap": 0.35,
+      "scene": {
+        "type": "bill",
+        "value": "100",
+        "note": "(still says 100)"
+      }
+    }
+  ],
+  "insight": {
+    "text": "Since January 2020 a $100 bill has lost $23 of buying power, and slower inflation since 2022 has not given any of it back.",
+    "facts": [
+      "bill",
+      "lost",
+      "y2020",
+      "y2022"
+    ]
+  }
+}

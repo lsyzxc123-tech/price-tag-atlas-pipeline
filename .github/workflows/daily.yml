@@ -1,0 +1,193 @@
+# Daily run: metrics -> plan (Claude API) -> render -> review -> scheduled upload.
+# This repository is public, so the run keeps three things out of it:
+#   - prompts, publishing policy, plans and saved state live in a private repository (vars.PTA_OPS_REPO), cloned into
+#     ops/ with a credential for that one repository (secrets.OPS_TOKEN or OPS_DEPLOY_KEY) and written back to its pta-state branch;
+#   - the output of the run goes to a log file inside that state, not to this page;
+#   - no video or metadata is uploaded here as an artifact.
+# The production schedule runs only when the repository variable PTA_AUTORUN is "true". A manual run always works (test).
+name: daily
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "주제를 직접 줄 때만 입력 (공개 레포라 입력값은 실행 페이지에 보인다)"
+        required: false
+      redo:
+        description: "이미 만든 영상을 새 렌더로 다시 올릴 때만 영상 ID (예: s003). test 환경 전용"
+        required: false
+      release:
+        description: "오너가 공개를 승인한 영상 ID (예: s003). 다시 렌더·검수 v6 후, 검수한 그 파일을 올리고 가장 가까운 공개 시각에 예약(이전 비공개본은 삭제). test 환경 전용"
+        required: false
+      redescribe:
+        description: "이미 올린 영상의 설명란만 현재 틀로 다시 쓸 때 영상 ID (예: s003). 영상은 건드리지 않는다"
+        required: false
+      retire:
+        description: "새 버전으로 교체된 이전 비공개 업로드만 지울 때 영상 ID (예: s003). 렌더·업로드 없음"
+        required: false
+      chapters:
+        description: "이미 올린 영상의 챕터 조건을 YouTube에 저장된 설명란으로 확인만 할 때 영상 ID (예: l005). 아무것도 바꾸지 않는다"
+        required: false
+      confirm:
+        description: "영상을 만들지 않고, 예약 시각이 지난 영상이 실제로 공개됐는지만 확인하려면 yes"
+        required: false
+      metric:
+        description: "Studio에서만 보이는 수치를 넣을 때: 영상ID 지표 값 (예: l005 impressionsCtr 4.2). 영상은 만들지 않는다"
+        required: false
+      format:
+        description: "요일과 상관없이 이 형식으로 1편만 만들 때 short 또는 long. test 환경 전용"
+        required: false
+      resume:
+        description: "자동 정지를 풀고 실행하려면 yes (원인을 고친 뒤에만)"
+        required: false
+  schedule:
+    - cron: "17 21 * * *" # 매일 06:17 KST
+    # 공개 확인만(영상 제작 없음, Claude API 호출 없음): 공개 시각(미국 동부 07/12/18시) 30분 뒤. 서머타임 중에는 1시간 30분 뒤가 된다.
+    - cron: "30 12 * * *"
+    - cron: "30 17 * * *"
+    - cron: "30 23 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: pta-state
+  cancel-in-progress: false
+jobs:
+  run:
+    # Production (06:17 KST) needs PTA_AUTORUN=true. The publish checks only read, and run once the ops repository is set.
+    if: github.event_name == 'workflow_dispatch' || (github.event.schedule == '17 21 * * *' && vars.PTA_AUTORUN == 'true') || (github.event.schedule != '17 21 * * *' && vars.PTA_OPS_REPO != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      APP_ENV: ${{ vars.PTA_ENV || (github.event.schedule == '17 21 * * *' && 'prod' || 'test') }} # 정기 제작만 prod(검수 통과분을 정책대로 예약 공개). 수동 실행·공개 확인은 test(항상 비공개)
+      # 비워 두면 코드 기본값: 제목 결정·대본 claude-opus-5-5, 벤치마크 요약 claude-haiku-5-5
+      PTA_MODEL_PACKAGING: ${{ vars.PTA_MODEL_PACKAGING }}
+      PTA_MODEL_SCRIPT: ${{ vars.PTA_MODEL_SCRIPT }}
+      PTA_MODEL_SUMMARY: ${{ vars.PTA_MODEL_SUMMARY }}
+      TOPIC: ${{ inputs.topic }}
+      RESUME: ${{ inputs.resume }}
+      FORMAT: ${{ inputs.format }}
+      REDESCRIBE: ${{ inputs.redescribe }}
+      RELEASE: ${{ inputs.release }}
+      RETIRE: ${{ inputs.retire }}
+      CHAPTERS: ${{ inputs.chapters }}
+      CONFIRM: ${{ inputs.confirm }}
+      METRIC: ${{ inputs.metric }}
+      SCHEDULE: ${{ github.event.schedule }}
+      PTA_MODEL_REVIEW: ${{ vars.PTA_MODEL_REVIEW }}
+      REDO: ${{ inputs.redo }}
+      PTA_OPS_DIR: ops
+      PTA_OPS_REPO: ${{ vars.PTA_OPS_REPO }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+          pip install -q --require-hashes -r requirements.lock && pip install -q --no-deps --no-build-isolation -e .
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: env.CONFIRM != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *') # 공개 확인만 하는 실행은 음성 모델이 필요 없다
+        with:
+          path: models
+          key: kokoro-v1.0
+      - name: Voice model
+        if: env.CONFIRM != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *')
+        run: scripts/get_models.sh
+      - name: Private ops # after every install and download, so nothing fetched from the network runs beside the key
+        env:
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          OPS_DEPLOY_KEY: ${{ secrets.OPS_DEPLOY_KEY }}
+        run: scripts/ops.sh
+      - name: Restore state
+        run: scripts/state.sh restore
+      - name: Run
+        id: run
+        env: # 비밀은 이 단계에만 준다. 설치·모델 받기·상태 저장 단계는 비밀을 보지 못한다
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID }}
+          BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
+          CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }} # 둘 다 있으면 실행 결과를 오너 텔레그램으로 보낸다
+          TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+        run: |
+          # Everything the run prints (titles, script problems, review results) goes to the private state, not to this page.
+          mkdir -p data/runs
+          export PTA_RUN_LOG="data/runs/log-$(date -u +%Y%m%dT%H%M%S)-$RUN_ID.txt"
+          plan_of() { ls "$PTA_OPS_DIR"/plans/"$1"-*.json | head -1; }
+          set +e
+          (
+          set -e
+          pta init
+          if [ "$RESUME" = "yes" ]; then pta resume; fi
+          if [ "$CONFIRM" = "yes" ] || { [ -n "$SCHEDULE" ] && [ "$SCHEDULE" != "17 21 * * *" ]; }; then
+            pta confirm
+          elif [ -n "$METRIC" ]; then
+            [[ "$METRIC" =~ ^[a-z][0-9]{3}\ [A-Za-z]+\ [0-9]+(\.[0-9]+)?$ ]] || { echo "metric은 'l005 impressionsCtr 4.2' 꼴이어야 한다"; exit 2; }
+            read -r mvid mname mvalue <<< "$METRIC"
+            pta metric-set "$mvid" "$mname" "$mvalue" && pta scorecard --run
+          elif [ -n "$REDESCRIBE" ]; then
+            [[ "$REDESCRIBE" =~ ^[a-z][0-9]{3}$ ]] || { echo "redescribe는 s003 같은 영상 ID여야 한다"; exit 2; }
+            pta redescribe "$REDESCRIBE" "$(plan_of "$REDESCRIBE")"
+          elif [ -n "$CHAPTERS" ]; then
+            [[ "$CHAPTERS" =~ ^[a-z][0-9]{3}$ ]] || { echo "chapters는 l005 같은 영상 ID여야 한다"; exit 2; }
+            pta chapters "$CHAPTERS"
+          elif [ -n "$RETIRE" ]; then
+            [[ "$RETIRE" =~ ^[a-z][0-9]{3}$ ]] || { echo "retire는 s003 같은 영상 ID여야 한다"; exit 2; }
+            pta retire "$RETIRE"
+          elif [ -n "$RELEASE" ]; then
+            # 오너가 공개를 승인한 영상: 다시 렌더·검수하고, 검수한 바로 그 파일을 공개 예약한다.
+            # 렌더는 실행마다 바이트가 달라진다(2026-12-01 실측). 그래서 검수한 파일이 올라간 파일과 다르면
+            # 검수한 파일을 비공개로 올리고(같은 파일이면 publish는 아무것도 안 함) 이전 비공개본을 지운 뒤 예약한다.
+            [[ "$RELEASE" =~ ^[a-z][0-9]{3}$ ]] || { echo "release는 s003 같은 영상 ID여야 한다"; exit 2; }
+            [ "$APP_ENV" = "test" ] || { echo "release는 test 환경에서만 쓴다"; exit 2; }
+            plan=$(plan_of "$RELEASE")
+            pta produce "$plan" && pta review "$RELEASE" && pta package "$RELEASE" && pta publish "$RELEASE" || exit 2
+            pta retire "$RELEASE"
+            pta release "$RELEASE"
+          elif [ -n "$REDO" ]; then
+            # 같은 plan을 현재 프리셋으로 다시 렌더 -> 검수 -> 비공개 재업로드. 기존 업로드는 건드리지 않는다.
+            [[ "$REDO" =~ ^[a-z][0-9]{3}$ ]] || { echo "redo는 s003 같은 영상 ID여야 한다"; exit 2; }
+            [ "$APP_ENV" = "test" ] || { echo "redo는 test 환경에서만 쓴다"; exit 2; }
+            plan=$(plan_of "$REDO")
+            pta produce "$plan" && pta review "$REDO" && pta package "$REDO" && pta publish "$REDO" || exit 2
+            pta retire "$REDO"  # 새 버전이 올라갔으니 이전 비공개 업로드를 지운다(비공개·우리 기록에 있는 것만)
+          else
+            args=()
+            [ -n "$TOPIC" ] && args+=(--topic "$TOPIC")
+            [ -n "$FORMAT" ] && args+=(--format "$FORMAT")
+            pta run-daily "${args[@]}"
+          fi
+          ) > "$PTA_RUN_LOG" 2>&1
+          rc=$?
+          echo "exit $rc, $(wc -l < "$PTA_RUN_LOG") log lines kept in the private state"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit $rc
+      - name: Review fail tally
+        if: always()
+        run: pta fails --write > /dev/null 2>&1 || true
+      - name: Keep review results # small files only; the video itself is on YouTube
+        if: always()
+        run: |
+          for f in artifacts/*/produce/*/review.json artifacts/*/package/*/metadata.json; do
+            [ -f "$f" ] || continue
+            d="data/runs/files-$RUN_ID/$(dirname "$f")"; mkdir -p "$d"; cp "$f" "$d/"
+          done
+      - name: Save state
+        if: always()
+        run: scripts/state.sh save
+      - name: Tell the owner when the workflow itself failed
+        # A stopped video (exit 2) already sent its own line. This covers a crash, a failed install, a missing
+        # credential for the ops repository, or state that could not be saved. Standard library only.
+        if: failure() && steps.run.outputs.rc != '2'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+          RUN_RC: ${{ steps.run.outputs.rc }}
+        run: PYTHONPATH=src python3 -m pta.adapters.telegram || true

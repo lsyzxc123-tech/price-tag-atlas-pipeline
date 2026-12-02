@@ -1,0 +1,31 @@
+[project]
+name = "price-tag-atlas"
+version = "0.1.0"
+description = "Data-explainer video pipeline: plan, render, review, publish"
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=1.26",
+  "pillow>=10",
+  "soundfile>=0.12",
+  "jsonschema>=4",
+]
+
+[project.optional-dependencies]
+tts = ["kokoro-onnx>=0.6", "onnx>=1.16"]
+llm = ["anthropic>=2"]
+dev = ["pytest>=8", "pyyaml>=6"]
+
+[project.scripts]
+pta = "pta.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = ["slow: renders video or audio; skipped by the commit hook, always run in CI"]

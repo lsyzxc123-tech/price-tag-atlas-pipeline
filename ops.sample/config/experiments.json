@@ -1,0 +1,57 @@
+[
+ {
+  "id": "exp001-short-style",
+  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+  "variable": "style_variant",
+  "metric": "averageViewPercentage at 7 days",
+  "sample_min": 12,
+  "window_days": 28,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+ },
+ {
+  "id": "exp002-long-thumbnail",
+  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+  "variable": "thumb_variant",
+  "metric": "Impressions click-through rate at 7 days",
+  "sample_min": 8,
+  "window_days": 56,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+ },
+ {
+  "id": "exp003-fixed-series",
+  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+  "variable": "series",
+  "metric": "Engaged views at 7 days (`engagedViews`)",
+  "sample_min": 16,
+  "window_days": 56,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+ },
+ {
+  "id": "exp004-publish-time",
+  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+  "variable": "publish_slot",
+  "metric": "Engaged views at 7 days (`engagedViews`)",
+  "sample_min": 24,
+  "window_days": 56,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+ },
+ {
+  "id": "exp005-long-length",
+  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+  "variable": "length_variant",
+  "metric": "averageViewDuration in seconds at 7 days",
+  "sample_min": 8,
+  "window_days": 84,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+ },
+ {
+  "id": "exp006-short-word-highlight",
+  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+  "variable": "caption_variant. Waits for exp001-short-style",
+  "metric": "averageViewPercentage at 7 days",
+  "sample_min": 8,
+  "window_days": 28,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control.",
+  "after": "exp001-short-style"
+ }
+]

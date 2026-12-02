@@ -1,0 +1,2122 @@
+{
+  "video_id": "l001-cpi-100-dollars-by-decade",
+  "format": "long",
+  "topic": "A $100 bill from January 1970, followed decade by decade to September 2026",
+  "angle": "Each decade took a different bite out of the same bill; comparing the bites shows that duration of high inflation, not the peak, does the damage",
+  "conclusion": "Most of the 89 percent loss came from 1970-1990; the 2020s are running at a 4.1 percent yearly pace, between the 1980s and the 1990s. A dollar figure means little without its year.",
+  "occupation": null,
+  "region": "US",
+  "titles": [
+    "What $100 from 1970 buys now, decade by decade",
+    "Your $100 bill, 56 years later: where the value went"
+  ],
+  "description": "A $100 bill put away in January 1970 buys about $11 of 1970 goods today. Here is where the value went, decade by decade.",
+  "hashtags": [
+    "#inflation",
+    "#costofliving",
+    "#economy"
+  ],
+  "cta": "",
+  "source_line": "Source: BLS CPI-U (NSA) · data thru Sep 2026",
+  "sources": [
+    {
+      "dataset": "cpi_u"
+    }
+  ],
+  "disclosure": {
+    "ai_voice": true,
+    "realistic_synthetic_footage": false
+  },
+  "music": {
+    "bpm": 88,
+    "progression": 2,
+    "full_from": 2
+  },
+  "data_points": {
+    "y1913": {
+      "literal": 1913,
+      "why": "first year of the CPI-U series"
+    },
+    "y1970": {
+      "literal": 1970,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y1974": {
+      "literal": 1974,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y1980": {
+      "literal": 1980,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y1986": {
+      "literal": 1986,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y1990": {
+      "literal": 1990,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2000": {
+      "literal": 2000,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2009": {
+      "literal": 2009,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2010": {
+      "literal": 2010,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2011": {
+      "literal": 2011,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2015": {
+      "literal": 2015,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2020": {
+      "literal": 2020,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2022": {
+      "literal": 2022,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y2026": {
+      "literal": 2026,
+      "why": "calendar year referenced in narration or on a chart label"
+    },
+    "y1973": {
+      "literal": 1973,
+      "why": "year of the OPEC oil embargo (October 1973)",
+      "evidence": "https://www.federalreservehistory.org/essays/oil-shock-of-1973-74"
+    },
+    "y1981": {
+      "literal": 1981,
+      "why": "BLS: the June 2022 12-month increase was the largest since the period ending November 1981",
+      "evidence": "https://www.bls.gov/opub/ted/2022/consumer-prices-up-9-1-percent-over-the-year-ended-june-2022-largest-increase-in-40-years.htm"
+    },
+    "y2012": {
+      "literal": 2012,
+      "why": "FOMC adopted an explicit 2 percent inflation goal in January 2012",
+      "evidence": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20120125c.htm"
+    },
+    "target": {
+      "literal": 2,
+      "why": "Federal Reserve longer-run inflation goal, percent (defined on the PCE price index, not CPI)",
+      "evidence": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20120125c.htm"
+    },
+    "two": {
+      "literal": 2,
+      "why": "prices doubling: a factor of 2"
+    },
+    "bill": {
+      "literal": 100,
+      "why": "the $100 bill the video follows; also the index base (Jan 1970 = 100)"
+    },
+    "one": {
+      "literal": 1,
+      "why": "grid legend: one square stands for one dollar"
+    },
+    "six": {
+      "literal": 6,
+      "why": "number of decades/periods compared (1970s through 2020s to date)"
+    },
+    "three": {
+      "literal": 3,
+      "why": "steps in the conversion; also Sep 2026 to Jan 2030 is about three years"
+    },
+    "seven": {
+      "literal": 7,
+      "why": "Jan 2020 to Sep 2026 is 6 years 8 months, i.e. under 7 years"
+    },
+    "salary": {
+      "literal": 50000,
+      "why": "round example amount chosen for the worked conversion (not a statistic)"
+    },
+    "ten": {
+      "expr": "1980 - 1970",
+      "note": "years in a decade",
+      "value": 10.0
+    },
+    "n_years": {
+      "expr": "2026 - 1970",
+      "note": "whole years since January 1970",
+      "value": 56.0
+    },
+    "forty": {
+      "expr": "2010 - 1970",
+      "note": "years from 1970 to 2010",
+      "value": 40.0
+    },
+    "twenty": {
+      "expr": "1990 - 1970",
+      "note": "years from 1970 to 1990; also the 1990-2010 span",
+      "value": 20.0
+    },
+    "n36": {
+      "expr": "2026 - 1990",
+      "note": "years from 1990 to 2026",
+      "value": 36.0
+    },
+    "cost_1980": {
+      "expr": "s('cpi_u','1980-01') / s('cpi_u','1970-01') * 100",
+      "note": "cost in Jan 1980 of what $100 bought in Jan 1970",
+      "value": 205.820106
+    },
+    "buys_1980": {
+      "expr": "100 * s('cpi_u','1970-01') / s('cpi_u','1980-01')",
+      "note": "Jan-1970 dollars that $100 buys in Jan 1980",
+      "value": 48.586118
+    },
+    "lost_1980": {
+      "expr": "100 - 100 * s('cpi_u','1970-01') / s('cpi_u','1980-01')",
+      "note": "buying power lost by Jan 1980",
+      "value": 51.413882
+    },
+    "cost_1990": {
+      "expr": "s('cpi_u','1990-01') / s('cpi_u','1970-01') * 100",
+      "note": "cost in Jan 1990 of what $100 bought in Jan 1970",
+      "value": 337.037037
+    },
+    "buys_1990": {
+      "expr": "100 * s('cpi_u','1970-01') / s('cpi_u','1990-01')",
+      "note": "Jan-1970 dollars that $100 buys in Jan 1990",
+      "value": 29.67033
+    },
+    "lost_1990": {
+      "expr": "100 - 100 * s('cpi_u','1970-01') / s('cpi_u','1990-01')",
+      "note": "buying power lost by Jan 1990",
+      "value": 70.32967
+    },
+    "cost_2000": {
+      "expr": "s('cpi_u','2000-01') / s('cpi_u','1970-01') * 100",
+      "note": "cost in Jan 2000 of what $100 bought in Jan 1970",
+      "value": 446.560847
+    },
+    "buys_2000": {
+      "expr": "100 * s('cpi_u','1970-01') / s('cpi_u','2000-01')",
+      "note": "Jan-1970 dollars that $100 buys in Jan 2000",
+      "value": 22.393365
+    },
+    "lost_2000": {
+      "expr": "100 - 100 * s('cpi_u','1970-01') / s('cpi_u','2000-01')",
+      "note": "buying power lost by Jan 2000",
+      "value": 77.606635
+    },
+    "cost_2010": {
+      "expr": "s('cpi_u','2010-01') / s('cpi_u','1970-01') * 100",
+      "note": "cost in Jan 2010 of what $100 bought in Jan 1970",
+      "value": 573.246032
+    },
+    "buys_2010": {
+      "expr": "100 * s('cpi_u','1970-01') / s('cpi_u','2010-01')",
+      "note": "Jan-1970 dollars that $100 buys in Jan 2010",
+      "value": 17.444517
+    },
+    "lost_2010": {
+      "expr": "100 - 100 * s('cpi_u','1970-01') / s('cpi_u','2010-01')",
+      "note": "buying power lost by Jan 2010",
+      "value": 82.555483
+    },
+    "cost_2020": {
+      "expr": "s('cpi_u','2020-01') / s('cpi_u','1970-01') * 100",
+      "note": "cost in Jan 2020 of what $100 bought in Jan 1970",
+      "value": 682.462963
+    },
+    "buys_2020": {
+      "expr": "100 * s('cpi_u','1970-01') / s('cpi_u','2020-01')",
+      "note": "Jan-1970 dollars that $100 buys in Jan 2020",
+      "value": 14.65281
+    },
+    "lost_2020": {
+      "expr": "100 - 100 * s('cpi_u','1970-01') / s('cpi_u','2020-01')",
+      "note": "buying power lost by Jan 2020",
+      "value": 85.34719
+    },
+    "cost_now": {
+      "expr": "s('cpi_u','2026-09') / s('cpi_u','1970-01') * 100",
+      "note": "cost in Sep 2026 of what $100 bought in Jan 1970",
+      "value": 891.375661
+    },
+    "buys_now": {
+      "expr": "100 * s('cpi_u','1970-01') / s('cpi_u','2026-09')",
+      "note": "Jan-1970 dollars that $100 buys in Sep 2026",
+      "value": 11.218615
+    },
+    "lost_now": {
+      "expr": "100 - 100 * s('cpi_u','1970-01') / s('cpi_u','2026-09')",
+      "note": "buying power lost by Sep 2026",
+      "value": 88.781385
+    },
+    "r70": {
+      "expr": "pct(s('cpi_u','1980-01'), s('cpi_u','1970-01'))",
+      "note": "price increase 1970-01 to 1980-01, percent",
+      "value": 105.820106
+    },
+    "a70": {
+      "expr": "((s('cpi_u','1980-01') / s('cpi_u','1970-01')) ** (1 / 10) - 1) * 100",
+      "note": "annualized price increase 1970-01 to 1980-01, percent",
+      "value": 7.485227
+    },
+    "r80": {
+      "expr": "pct(s('cpi_u','1990-01'), s('cpi_u','1980-01'))",
+      "note": "price increase 1980-01 to 1990-01, percent",
+      "value": 63.753213
+    },
+    "a80": {
+      "expr": "((s('cpi_u','1990-01') / s('cpi_u','1980-01')) ** (1 / 10) - 1) * 100",
+      "note": "annualized price increase 1980-01 to 1990-01, percent",
+      "value": 5.055546
+    },
+    "r90": {
+      "expr": "pct(s('cpi_u','2000-01'), s('cpi_u','1990-01'))",
+      "note": "price increase 1990-01 to 2000-01, percent",
+      "value": 32.496075
+    },
+    "a90": {
+      "expr": "((s('cpi_u','2000-01') / s('cpi_u','1990-01')) ** (1 / 10) - 1) * 100",
+      "note": "annualized price increase 1990-01 to 2000-01, percent",
+      "value": 2.85379
+    },
+    "r00": {
+      "expr": "pct(s('cpi_u','2010-01'), s('cpi_u','2000-01'))",
+      "note": "price increase 2000-01 to 2010-01, percent",
+      "value": 28.369076
+    },
+    "a00": {
+      "expr": "((s('cpi_u','2010-01') / s('cpi_u','2000-01')) ** (1 / 10) - 1) * 100",
+      "note": "annualized price increase 2000-01 to 2010-01, percent",
+      "value": 2.528839
+    },
+    "r10": {
+      "expr": "pct(s('cpi_u','2020-01'), s('cpi_u','2010-01'))",
+      "note": "price increase 2010-01 to 2020-01, percent",
+      "value": 19.052366
+    },
+    "a10": {
+      "expr": "((s('cpi_u','2020-01') / s('cpi_u','2010-01')) ** (1 / 10) - 1) * 100",
+      "note": "annualized price increase 2010-01 to 2020-01, percent",
+      "value": 1.759228
+    },
+    "r20": {
+      "expr": "pct(s('cpi_u','2026-09'), s('cpi_u','2020-01'))",
+      "note": "price increase 2020-01 to 2026-09, percent",
+      "value": 30.61158
+    },
+    "a20": {
+      "expr": "((s('cpi_u','2026-09') / s('cpi_u','2020-01')) ** (1 / (6 + 8 / 12)) - 1) * 100",
+      "note": "annualized price increase 2020-01 to 2026-09, percent",
+      "value": 4.087182
+    },
+    "r9010": {
+      "expr": "pct(s('cpi_u','2010-01'), s('cpi_u','1990-01'))",
+      "note": "price increase Jan 1990 to Jan 2010, percent",
+      "value": 70.083987
+    },
+    "cut80": {
+      "expr": "100 - 100 / (s('cpi_u','1990-01') / s('cpi_u','1980-01'))",
+      "note": "share of remaining buying power lost Jan 1980 to Jan 1990, percent",
+      "value": 38.932496
+    },
+    "p1970": {
+      "expr": "yoy('cpi_u','1970-01')",
+      "note": "12-month change, 1970-01, percent",
+      "value": 6.179775
+    },
+    "p1974": {
+      "expr": "yoy('cpi_u','1974-12')",
+      "note": "12-month change, 1974-12, percent",
+      "value": 12.337662
+    },
+    "p1980": {
+      "expr": "yoy('cpi_u','1980-03')",
+      "note": "12-month change, 1980-03, percent",
+      "value": 14.756447
+    },
+    "low86": {
+      "expr": "yoy('cpi_u','1986-12')",
+      "note": "12-month change, 1986-12, percent",
+      "value": 1.097896
+    },
+    "p1990": {
+      "expr": "yoy('cpi_u','1990-10')",
+      "note": "12-month change, 1990-10, percent",
+      "value": 6.289809
+    },
+    "hi2011": {
+      "expr": "yoy('cpi_u','2011-09')",
+      "note": "12-month change, 2011-09, percent",
+      "value": 3.868357
+    },
+    "p2022": {
+      "expr": "yoy('cpi_u','2022-06')",
+      "note": "12-month change, 2022-06, percent",
+      "value": 9.059758
+    },
+    "last": {
+      "expr": "yoy('cpi_u','2026-09')",
+      "note": "12-month change, 2026-09, percent",
+      "value": 3.737685
+    },
+    "d2009": {
+      "expr": "abs(yoy('cpi_u','2009-07'))",
+      "note": "12-month decline, July 2009, percent",
+      "value": 2.097161
+    },
+    "neg2009": {
+      "expr": "neg_months('cpi_u','2009-01','2009-12')",
+      "note": "months of 2009 with prices below a year earlier",
+      "value": 8.0
+    },
+    "mult": {
+      "expr": "s('cpi_u','2026-09') / s('cpi_u','1970-01')",
+      "note": "price level multiple, Jan 1970 to Sep 2026",
+      "value": 8.913757
+    },
+    "m1": {
+      "expr": "s('cpi_u','1990-01') / s('cpi_u','1970-01')",
+      "note": "price level multiple, Jan 1970 to Jan 1990",
+      "value": 3.37037
+    },
+    "m2": {
+      "expr": "s('cpi_u','2026-09') / s('cpi_u','1990-01')",
+      "note": "price level multiple, Jan 1990 to Sep 2026",
+      "value": 2.644741
+    },
+    "cagr": {
+      "expr": "((s('cpi_u','2026-09') / s('cpi_u','1970-01')) ** (1 / (56 + 8 / 12)) - 1) * 100",
+      "note": "average annual price increase Jan 1970 to Sep 2026, percent",
+      "value": 3.935947
+    },
+    "dbl": {
+      "expr": "72 / (((s('cpi_u','2026-09') / s('cpi_u','1970-01')) ** (1 / (56 + 8 / 12)) - 1) * 100)",
+      "note": "rule-of-72 doubling time at the average rate, years",
+      "value": 18.292928
+    },
+    "path2": {
+      "expr": "100 * 1.02 ** (56 + 8 / 12)",
+      "note": "cost of the $100 basket after 56 years 8 months at exactly 2 percent a year",
+      "value": 307.144729
+    },
+    "p2008": {
+      "expr": "yoy('cpi_u','2008-07')",
+      "note": "12-month change, 2008-07, percent",
+      "value": 5.600123
+    },
+    "p2020": {
+      "expr": "yoy('cpi_u','2020-05')",
+      "note": "12-month change, 2020-05, percent",
+      "value": 0.117926
+    },
+    "fifty": {
+      "expr": "2020 - 1970",
+      "note": "years from 1970 to 2020",
+      "value": 50.0
+    },
+    "back1990": {
+      "expr": "100 * s('cpi_u','1990-01') / s('cpi_u','2026-09')",
+      "note": "Jan-1990 dollars with the buying power of $100 in Sep 2026",
+      "value": 37.810886
+    },
+    "y2008": {
+      "literal": 2008,
+      "why": "calendar year referenced in narration"
+    },
+    "salary_now": {
+      "expr": "50000 * s('cpi_u','2026-09') / s('cpi_u','2000-01')",
+      "note": "Sep 2026 dollars with the buying power of $50,000 in Jan 2000",
+      "value": 99804.50237
+    }
+  },
+  "script": [
+    {
+      "id": "c1a",
+      "chapter": "One bill, 56 years",
+      "say": "Take one hundred dollar bill. Put it in a drawer in January nineteen seventy, and leave it there.",
+      "cap": "Take one $100 bill. Put it in a drawer in January 1970, and leave it there.",
+      "speed": 1.0,
+      "facts": [
+        "bill",
+        "y1970"
+      ],
+      "scene": {
+        "type": "bill",
+        "value": "100",
+        "pop": true
+      }
+    },
+    {
+      "id": "c1b",
+      "say": "Open the drawer today. It still says one hundred. But it buys what eleven dollars bought back then.",
+      "cap": "Open the drawer today. It still says $100. But it buys what $11 bought back then.",
+      "speed": 1.0,
+      "facts": [
+        "bill",
+        "buys_now"
+      ],
+      "scene": {
+        "type": "bill",
+        "value": "100",
+        "bite_pct": "@lost_now|0",
+        "bite_label": "-$89",
+        "bite_at": 2.6,
+        "note": "Purchasing power, Jan 1970 → Sep 2026",
+        "note_at": 2.6
+      }
+    },
+    {
+      "id": "c1c",
+      "say": "Eighty nine dollars of buying power, gone. Nobody stole it. Nobody taxed it. It just sat there.",
+      "cap": "$89 of buying power, gone. Nobody stole it. Nobody taxed it. It just sat there.",
+      "speed": 1.03,
+      "facts": [
+        "lost_now"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "BUYING POWER LOST SINCE 1970",
+        "value": "@lost_now",
+        "fmt": "-${:.0f}",
+        "sub": "out of $100"
+      }
+    },
+    {
+      "id": "c1d",
+      "say": "But the loss did not leak out evenly. Each decade took a very different bite. And the size of each bite says something about the decade we are living in now.",
+      "cap": "But the loss did not leak out evenly. Each decade took a very different bite. And the size of each bite says something about the decade we are living in now.",
+      "speed": 1.03,
+      "scene": {
+        "type": "unit_grid",
+        "label": "$100 IN JANUARY 1970",
+        "base": 100,
+        "appear": true,
+        "counter": {
+          "from": 100,
+          "to": 100,
+          "prefix": "$"
+        },
+        "note": "1 square = $1 of buying power"
+      }
+    },
+    {
+      "id": "c1x",
+      "say": "The index tracks one fixed basket: rent, groceries, gas, the things households actually buy. When the index doubles, that same basket costs twice as much.",
+      "cap": "The index tracks one fixed basket: rent, groceries, gas, the things households actually buy. When the index doubles, that same basket costs twice as much.",
+      "speed": 1.03,
+      "scene": {
+        "type": "text_card",
+        "kicker": "THE CONSUMER PRICE INDEX",
+        "lines": [
+          "one basket",
+          "priced every month",
+          "since 1913"
+        ],
+        "step": 1.6,
+        "size": 84
+      }
+    },
+    {
+      "id": "c1e",
+      "say": "So let's walk that bill through fifty six years, one decade at a time, using a single public data set: the Consumer Price Index.",
+      "cap": "So let's walk that bill through 56 years, one decade at a time, using a single public data set: the Consumer Price Index.",
+      "speed": 1.03,
+      "facts": [
+        "n_years"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "COST OF WHAT $100 BOUGHT IN 1970",
+        "dataset": "cpi_u",
+        "transform": "index",
+        "base": "1970-01",
+        "from": "1970-01",
+        "to": "2026-09",
+        "y": [
+          0,
+          950
+        ],
+        "ticks": [
+          100,
+          300,
+          500,
+          700,
+          900
+        ],
+        "fmt": "${:.0f}",
+        "xticks": [
+          1970,
+          1980,
+          1990,
+          2000,
+          2010,
+          2020
+        ],
+        "draw_secs": 5.0
+      }
+    },
+    {
+      "id": "c2a",
+      "chapter": "The 1970s: prices double",
+      "say": "The seventies open with prices already rising six point two percent a year.",
+      "cap": "The 1970s open with prices already rising 6.2% a year.",
+      "speed": 1.03,
+      "gap": 0.7,
+      "facts": [
+        "y1970",
+        "p1970"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1969-01",
+        "to": "1972-12",
+        "y": [
+          0,
+          16
+        ],
+        "ticks": [
+          0,
+          5,
+          10,
+          15
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1969,
+          1970,
+          1971,
+          1972
+        ],
+        "draw_secs": 3.0
+      }
+    },
+    {
+      "id": "c2b",
+      "say": "Then comes the nineteen seventy three oil embargo. By December of seventy four, inflation is twelve point three percent.",
+      "cap": "Then comes the 1973 oil embargo. By December of '74, inflation is 12.3%.",
+      "speed": 1.03,
+      "facts": [
+        "y1973",
+        "y1974",
+        "p1974"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1969-01",
+        "to": "1975-12",
+        "y": [
+          0,
+          16
+        ],
+        "ticks": [
+          0,
+          5,
+          10,
+          15
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1970,
+          1972,
+          1974
+        ],
+        "draw_from": 0.55,
+        "draw_secs": 3.0,
+        "mark": {
+          "date": "1974-12",
+          "label": "12.3%",
+          "at": 3.2,
+          "dx": -120
+        }
+      }
+    },
+    {
+      "id": "c2c",
+      "say": "It cools for a couple of years. Then it comes back harder. March nineteen eighty: fourteen point eight percent. The highest reading in all fifty six years.",
+      "cap": "It cools for a couple of years. Then it comes back harder. March 1980: 14.8%. The highest reading in all 56 years.",
+      "speed": 1.03,
+      "facts": [
+        "y1980",
+        "p1980",
+        "n_years"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1969-01",
+        "to": "1980-12",
+        "y": [
+          0,
+          16
+        ],
+        "ticks": [
+          0,
+          5,
+          10,
+          15
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1970,
+          1972,
+          1974,
+          1976,
+          1978,
+          1980
+        ],
+        "draw_from": 0.5,
+        "draw_secs": 4.5,
+        "mark": {
+          "date": "1980-03",
+          "label": "14.8%",
+          "at": 4.6,
+          "dx": -150,
+          "dy": 30
+        }
+      }
+    },
+    {
+      "id": "c2d",
+      "say": "Here is what that did to the bill. By January nineteen eighty, it buys forty nine dollars of nineteen seventy stuff.",
+      "cap": "Here is what that did to the bill. By January 1980, it buys $49 of 1970 stuff.",
+      "speed": 1.03,
+      "facts": [
+        "y1980",
+        "buys_1980",
+        "y1970"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "JANUARY 1980",
+        "base": 100,
+        "fade": "@lost_1980|0",
+        "fade_delay": 2.4,
+        "counter": {
+          "from": 100,
+          "to": "@buys_1980|0",
+          "prefix": "$"
+        },
+        "sub": "of January 1970 stuff"
+      }
+    },
+    {
+      "id": "c2e",
+      "say": "More than half, gone in a single decade. Prices rose a hundred and six percent. They doubled.",
+      "cap": "More than half, gone in a single decade. Prices rose 106%. They doubled.",
+      "speed": 1.0,
+      "facts": [
+        "r70"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "PRICES, 1970 → 1980",
+        "value": "@r70",
+        "fmt": "+{:.0f}%",
+        "sub": "in ten years"
+      }
+    },
+    {
+      "id": "c2f",
+      "say": "If you keep one thing from the seventies, keep this. The damage of a decade is set by how long inflation stays high, not by its single worst month.",
+      "cap": "If you keep one thing from the 1970s, keep this. The damage of a decade is set by how long inflation stays high, not by its single worst month.",
+      "speed": 1.03,
+      "facts": [
+        "y1970"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "INFLATION, 1970 → 1980",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1970-01",
+        "to": "1980-01",
+        "y": [
+          0,
+          16
+        ],
+        "ticks": [
+          0,
+          5,
+          10,
+          15
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1970,
+          1972,
+          1974,
+          1976,
+          1978,
+          1980
+        ],
+        "draw_from": 1.0,
+        "callout": {
+          "text": "high for 10 years",
+          "at": 1.2,
+          "x": 520
+        }
+      }
+    },
+    {
+      "id": "c3a",
+      "chapter": "The 1980s: beaten is not refunded",
+      "say": "The eighties are remembered as the decade inflation was beaten. And it was. From fourteen point eight percent in nineteen eighty, down to one point one percent by December nineteen eighty six.",
+      "cap": "The 1980s are remembered as the decade inflation was beaten. And it was. From 14.8% in 1980, down to 1.1% by December 1986.",
+      "speed": 1.03,
+      "gap": 0.7,
+      "facts": [
+        "y1980",
+        "p1980",
+        "low86",
+        "y1986"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1980-01",
+        "to": "1989-12",
+        "y": [
+          0,
+          16
+        ],
+        "ticks": [
+          0,
+          5,
+          10,
+          15
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1980,
+          1982,
+          1984,
+          1986,
+          1988
+        ],
+        "draw_secs": 5.5,
+        "mark": {
+          "date": "1986-12",
+          "label": "1.1%",
+          "at": 6.5,
+          "dx": -160,
+          "dy": 75
+        }
+      }
+    },
+    {
+      "id": "c3b",
+      "say": "So the bill recovered. Right?",
+      "cap": "So the bill recovered. Right?",
+      "speed": 1.0,
+      "gap": 0.4,
+      "scene": {
+        "type": "rehook",
+        "lines": [
+          "so the bill",
+          "recovered?"
+        ]
+      }
+    },
+    {
+      "id": "c3c",
+      "say": "No. Prices in the eighties still rose sixty four percent.",
+      "cap": "No. Prices in the 1980s still rose 64%.",
+      "speed": 0.98,
+      "gap": 0.3,
+      "facts": [
+        "y1980",
+        "r80"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "PRICES, 1980 → 1990",
+        "value": "@r80",
+        "fmt": "+{:.0f}%",
+        "sub": "while inflation was being beaten"
+      }
+    },
+    {
+      "id": "c3d",
+      "say": "Because beating inflation means prices rise more slowly. It has never meant they roll back. The price level only went one way.",
+      "cap": "Because beating inflation means prices rise more slowly. It has never meant they roll back. The price level only went one way.",
+      "speed": 1.03,
+      "scene": {
+        "type": "line_chart",
+        "title": "COST OF THE 1970 BASKET",
+        "dataset": "cpi_u",
+        "transform": "index",
+        "base": "1970-01",
+        "from": "1980-01",
+        "to": "1990-01",
+        "y": [
+          180,
+          360
+        ],
+        "ticks": [
+          200,
+          250,
+          300,
+          350
+        ],
+        "fmt": "${:.0f}",
+        "xticks": [
+          1980,
+          1982,
+          1984,
+          1986,
+          1988,
+          1990
+        ],
+        "draw_secs": 4.0,
+        "hl_from": "1983-01",
+        "callout": {
+          "text": "slower ≠ lower",
+          "at": 3.0,
+          "x": 430
+        }
+      }
+    },
+    {
+      "id": "c3x",
+      "say": "That is the difference between the inflation rate and the price level. The rate is the speed. The level is the distance already traveled.",
+      "cap": "That is the difference between the inflation rate and the price level. The rate is the speed. The level is the distance already traveled.",
+      "speed": 1.03,
+      "scene": {
+        "type": "text_card",
+        "lines": [
+          "rate = speed",
+          "level = distance"
+        ],
+        "step": 3.4,
+        "size": 96
+      }
+    },
+    {
+      "id": "c3e",
+      "say": "By January nineteen ninety, the basket that cost a hundred dollars in nineteen seventy costs three hundred thirty seven.",
+      "cap": "By January 1990, the basket that cost $100 in 1970 costs $337.",
+      "speed": 1.03,
+      "facts": [
+        "y1990",
+        "bill",
+        "y1970",
+        "cost_1990"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "COST OF THE SAME BASKET",
+        "fmt": "${:.0f}",
+        "bars": [
+          {
+            "label": "January 1970",
+            "value": "@bill",
+            "color": "ink",
+            "delay": 0.0
+          },
+          {
+            "label": "January 1980",
+            "value": "@cost_1980",
+            "color": "ink",
+            "delay": 1.2
+          },
+          {
+            "label": "January 1990",
+            "value": "@cost_1990",
+            "color": "accent",
+            "delay": 3.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c3f",
+      "say": "And the bill in the drawer? It now buys thirty dollars' worth.",
+      "cap": "And the bill in the drawer? It now buys $30 worth.",
+      "speed": 1.03,
+      "facts": [
+        "buys_1990"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "JANUARY 1990",
+        "base": 100,
+        "fade": "@lost_1990|0",
+        "fade_delay": 1.4,
+        "counter": {
+          "from": 100,
+          "to": "@buys_1990|0",
+          "prefix": "$"
+        },
+        "sub": "of January 1970 stuff"
+      }
+    },
+    {
+      "id": "c3g",
+      "say": "Notice the trap. The second decade felt like a win. It still took thirty nine percent of whatever the bill had left.",
+      "cap": "Notice the trap. The second decade felt like a win. It still took 39% of whatever the bill had left.",
+      "speed": 1.03,
+      "facts": [
+        "cut80"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "OF WHAT WAS LEFT, LOST IN THE 1980s",
+        "value": "@cut80",
+        "fmt": "-{:.0f}%",
+        "sub": "January 1980 → January 1990"
+      }
+    },
+    {
+      "id": "c4a",
+      "chapter": "The quiet decades",
+      "say": "Now the long calm. The nineties peak early, at six point three percent in October nineteen ninety, and drift down from there.",
+      "cap": "Now the long calm. The 1990s peak early, at 6.3% in October 1990, and drift down from there.",
+      "speed": 1.03,
+      "gap": 0.7,
+      "facts": [
+        "y1990",
+        "p1990"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1990-01",
+        "to": "1999-12",
+        "y": [
+          0,
+          8
+        ],
+        "ticks": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1990,
+          1992,
+          1994,
+          1996,
+          1998
+        ],
+        "draw_secs": 4.5,
+        "mark": {
+          "date": "1990-10",
+          "label": "6.3%",
+          "at": 1.6,
+          "dx": 170,
+          "dy": 60
+        }
+      }
+    },
+    {
+      "id": "c4b",
+      "say": "Prices rise thirty two and a half percent in the nineties, and twenty eight point four percent in the two thousands.",
+      "cap": "Prices rise 32.5% in the 1990s, and 28.4% in the 2000s.",
+      "speed": 1.03,
+      "facts": [
+        "r90",
+        "y1990",
+        "r00",
+        "y2000"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "PRICE INCREASE BY DECADE",
+        "fmt": "+{:.1f}%",
+        "max": "@r70",
+        "bars": [
+          {
+            "label": "1990s",
+            "value": "@r90",
+            "color": "ink",
+            "delay": 0.0
+          },
+          {
+            "label": "2000s",
+            "value": "@r00",
+            "color": "ink",
+            "delay": 3.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c4c",
+      "say": "Next to the seventies, those look small. They are not nothing. Together, the two calm decades raised prices seventy percent.",
+      "cap": "Next to the 1970s, those look small. They are not nothing. Together, the two calm decades raised prices 70%.",
+      "speed": 1.03,
+      "facts": [
+        "y1970",
+        "r9010"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "PRICES, 1990 → 2010",
+        "value": "@r9010",
+        "fmt": "+{:.0f}%",
+        "sub": "two decades of low inflation"
+      }
+    },
+    {
+      "id": "c4d",
+      "say": "This is the part people underestimate. Low inflation, left alone for twenty years, did more damage than the nineteen eighties.",
+      "cap": "This is the part people underestimate. Low inflation, left alone for 20 years, did more damage than the 1980s.",
+      "speed": 1.03,
+      "facts": [
+        "twenty",
+        "y1980"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "TOTAL PRICE INCREASE",
+        "fmt": "+{:.0f}%",
+        "bars": [
+          {
+            "label": "1980s",
+            "value": "@r80",
+            "color": "ink",
+            "delay": 0.0
+          },
+          {
+            "label": "1990s + 2000s",
+            "value": "@r9010",
+            "color": "accent",
+            "delay": 2.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c4x",
+      "say": "The two thousands even hide a spike. Five point six percent in July two thousand eight, right before the crash.",
+      "cap": "The 2000s even hide a spike. 5.6% in July 2008, right before the crash.",
+      "speed": 1.03,
+      "facts": [
+        "y2000",
+        "p2008",
+        "y2008"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2000-01",
+        "to": "2008-12",
+        "y": [
+          -1,
+          7
+        ],
+        "ticks": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2000,
+          2002,
+          2004,
+          2006,
+          2008
+        ],
+        "draw_secs": 3.6,
+        "mark": {
+          "date": "2008-07",
+          "label": "5.6%",
+          "at": 3.8,
+          "dx": -150,
+          "dy": 40
+        }
+      }
+    },
+    {
+      "id": "c4e",
+      "say": "There is exactly one stretch where the bill gains ground. Two thousand nine, after the financial crisis. In July, prices are two point one percent lower than a year before.",
+      "cap": "There is exactly one stretch where the bill gains ground. 2009, after the financial crisis. In July, prices are 2.1% lower than a year before.",
+      "speed": 1.03,
+      "facts": [
+        "y2009",
+        "d2009"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2005-01",
+        "to": "2012-12",
+        "y": [
+          -3,
+          7
+        ],
+        "ticks": [
+          -2,
+          0,
+          2,
+          4,
+          6
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2005,
+          2007,
+          2009,
+          2011
+        ],
+        "draw_secs": 4.5,
+        "mark": {
+          "date": "2009-07",
+          "label": "-2.1%",
+          "at": 6.0,
+          "dx": 150,
+          "dy": 110
+        }
+      }
+    },
+    {
+      "id": "c4f",
+      "say": "It lasts eight months. Then the climb resumes.",
+      "cap": "It lasts 8 months. Then the climb resumes.",
+      "speed": 1.0,
+      "facts": [
+        "neg2009"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "COST OF THE 1970 BASKET",
+        "dataset": "cpi_u",
+        "transform": "index",
+        "base": "1970-01",
+        "from": "2007-01",
+        "to": "2012-12",
+        "y": [
+          520,
+          620
+        ],
+        "ticks": [
+          525,
+          550,
+          575,
+          600
+        ],
+        "fmt": "${:.0f}",
+        "xticks": [
+          2007,
+          2008,
+          2009,
+          2010,
+          2011,
+          2012
+        ],
+        "draw_secs": 3.0,
+        "hl_from": "2009-11"
+      }
+    },
+    {
+      "id": "c4g",
+      "say": "January twenty ten. Forty years in. The bill buys seventeen dollars.",
+      "cap": "January 2010. 40 years in. The bill buys $17.",
+      "speed": 1.0,
+      "facts": [
+        "y2010",
+        "forty",
+        "buys_2010"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "JANUARY 2010",
+        "base": 100,
+        "fade": "@lost_2010|0",
+        "fade_delay": 1.2,
+        "counter": {
+          "from": 100,
+          "to": "@buys_2010|0",
+          "prefix": "$"
+        },
+        "sub": "of January 1970 stuff"
+      }
+    },
+    {
+      "id": "c5a",
+      "chapter": "The 2010s, then the 2020s",
+      "say": "Then comes the calmest decade in this whole story. From twenty ten to twenty twenty, prices rise nineteen percent. The smallest bite of any decade here.",
+      "cap": "Then comes the calmest decade in this whole story. From 2010 to 2020, prices rise 19%. The smallest bite of any decade here.",
+      "speed": 1.03,
+      "gap": 0.7,
+      "facts": [
+        "y2010",
+        "y2020",
+        "r10"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "PRICES, 2010 → 2020",
+        "value": "@r10",
+        "fmt": "+{:.0f}%",
+        "sub": "the smallest bite"
+      }
+    },
+    {
+      "id": "c5b",
+      "say": "Inflation tops out at three point nine percent. For a few months in twenty fifteen, it dips below zero.",
+      "cap": "Inflation tops out at 3.9%. For a few months in 2015, it dips below zero.",
+      "speed": 1.03,
+      "facts": [
+        "hi2011",
+        "y2015"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2010-01",
+        "to": "2019-12",
+        "y": [
+          -1,
+          5
+        ],
+        "ticks": [
+          0,
+          2,
+          4
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2010,
+          2012,
+          2014,
+          2016,
+          2018
+        ],
+        "draw_secs": 4.0,
+        "mark": {
+          "date": "2011-09",
+          "label": "3.9%",
+          "at": 1.4,
+          "dx": 190,
+          "dy": 50
+        }
+      }
+    },
+    {
+      "id": "c5c",
+      "say": "If you started paying your own bills in that decade, this was what normal looked like. Hold that thought.",
+      "cap": "If you started paying your own bills in that decade, this was what normal looked like. Hold that thought.",
+      "speed": 1.03,
+      "scene": {
+        "type": "line_chart",
+        "title": "THE CALM DECADE",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2010-01",
+        "to": "2019-12",
+        "y": [
+          -1,
+          5
+        ],
+        "ticks": [
+          0,
+          2,
+          4
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2010,
+          2012,
+          2014,
+          2016,
+          2018
+        ],
+        "draw_from": 1.0,
+        "callout": {
+          "text": "\"normal\"",
+          "at": 0.8,
+          "x": 540
+        }
+      }
+    },
+    {
+      "id": "c5x",
+      "say": "By January twenty twenty, fifty years in, the bill buys fifteen dollars.",
+      "cap": "By January 2020, 50 years in, the bill buys $15.",
+      "speed": 1.0,
+      "facts": [
+        "y2020",
+        "fifty",
+        "buys_2020"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "JANUARY 2020",
+        "base": 100,
+        "fade": "@lost_2020|0",
+        "fade_delay": 1.0,
+        "counter": {
+          "from": 100,
+          "to": "@buys_2020|0",
+          "prefix": "$"
+        },
+        "sub": "of January 1970 stuff"
+      }
+    },
+    {
+      "id": "c5d",
+      "say": "Then twenty twenty.",
+      "cap": "Then 2020.",
+      "speed": 0.95,
+      "gap": 0.4,
+      "facts": [
+        "y2020"
+      ],
+      "scene": {
+        "type": "rehook",
+        "lines": [
+          "then",
+          "2020"
+        ]
+      }
+    },
+    {
+      "id": "c5y",
+      "say": "It starts with the opposite problem. In May twenty twenty, in the first pandemic spring, inflation is zero point one percent.",
+      "cap": "It starts with the opposite problem. In May 2020, in the first pandemic spring, inflation is 0.1%.",
+      "speed": 1.03,
+      "gap": 0.3,
+      "facts": [
+        "y2020",
+        "p2020"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2018-01",
+        "to": "2020-12",
+        "y": [
+          -1,
+          11
+        ],
+        "ticks": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2018,
+          2019,
+          2020
+        ],
+        "draw_secs": 3.0,
+        "mark": {
+          "date": "2020-05",
+          "label": "0.1%",
+          "at": 3.2,
+          "dy": -10
+        }
+      }
+    },
+    {
+      "id": "c5e",
+      "say": "From January twenty twenty to September twenty twenty six, prices rise thirty one percent. More than the entire two thousands, in under seven years.",
+      "cap": "From January 2020 to September 2026, prices rise 31%. More than the entire 2000s, in under 7 years.",
+      "speed": 1.03,
+      "facts": [
+        "y2020",
+        "y2026",
+        "r20",
+        "y2000",
+        "seven"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "PRICE INCREASE",
+        "fmt": "+{:.0f}%",
+        "bars": [
+          {
+            "label": "2000s (10 years)",
+            "value": "@r00",
+            "color": "ink",
+            "delay": 0.0
+          },
+          {
+            "label": "2010s (10 years)",
+            "value": "@r10",
+            "color": "ink",
+            "delay": 0.8
+          },
+          {
+            "label": "2020 → Sep 2026",
+            "value": "@r20",
+            "color": "accent",
+            "delay": 2.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c5f",
+      "say": "The peak comes in June twenty twenty two. Nine point one percent, the fastest since nineteen eighty one.",
+      "cap": "The peak comes in June 2022. 9.1%, the fastest since 1981.",
+      "speed": 1.03,
+      "facts": [
+        "y2022",
+        "p2022",
+        "y1981"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "PRICES VS. A YEAR EARLIER",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "2018-01",
+        "to": "2026-09",
+        "y": [
+          -1,
+          11
+        ],
+        "ticks": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          2018,
+          2020,
+          2022,
+          2024,
+          2026
+        ],
+        "draw_secs": 3.6,
+        "mark": {
+          "date": "2022-06",
+          "label": "9.1%",
+          "at": 2.6,
+          "caption": "Fastest since 1981"
+        }
+      }
+    },
+    {
+      "id": "c5g",
+      "say": "And yes, it has cooled. The latest reading is three point seven percent. But by now you know what cooling means.",
+      "cap": "And yes, it has cooled. The latest reading is 3.7%. But by now you know what cooling means.",
+      "speed": 1.03,
+      "facts": [
+        "last"
+      ],
+      "scene": {
+        "type": "line_chart",
+        "title": "COST OF THE 1970 BASKET",
+        "dataset": "cpi_u",
+        "transform": "index",
+        "base": "1970-01",
+        "from": "2020-01",
+        "to": "2026-09",
+        "y": [
+          660,
+          920
+        ],
+        "ticks": [
+          700,
+          750,
+          800,
+          850,
+          900
+        ],
+        "fmt": "${:.0f}",
+        "xticks": [
+          2020,
+          2021,
+          2022,
+          2023,
+          2024,
+          2025,
+          2026
+        ],
+        "draw_secs": 3.6,
+        "hl_from": "2022-07",
+        "callout": {
+          "text": "slower ≠ lower",
+          "at": 3.2,
+          "x": 430
+        }
+      }
+    },
+    {
+      "id": "c5h",
+      "say": "So here is the bill today. Eleven dollars.",
+      "cap": "So here is the bill today. $11.",
+      "speed": 0.98,
+      "facts": [
+        "buys_now"
+      ],
+      "scene": {
+        "type": "unit_grid",
+        "label": "SEPTEMBER 2026",
+        "base": 100,
+        "fade": "@lost_now|0",
+        "fade_delay": 1.0,
+        "counter": {
+          "from": 100,
+          "to": "@buys_now|0",
+          "prefix": "$"
+        },
+        "sub": "of January 1970 stuff"
+      }
+    },
+    {
+      "id": "c6a",
+      "chapter": "What six bites add up to",
+      "say": "Line the six bites up. A hundred and six percent. Sixty four. Thirty two. Twenty eight. Nineteen. And thirty one, with about three years still to go.",
+      "cap": "Line the 6 bites up. 106%. 64%. 32%. 28%. 19%. And 31%, with about 3 years still to go.",
+      "speed": 1.0,
+      "gap": 0.7,
+      "facts": [
+        "six",
+        "r70",
+        "r80",
+        "r90",
+        "r00",
+        "r10",
+        "r20",
+        "three"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "PRICE INCREASE BY DECADE",
+        "fmt": "+{:.0f}%",
+        "bars": [
+          {
+            "label": "1970s",
+            "value": "@r70",
+            "color": "accent",
+            "delay": 1.4
+          },
+          {
+            "label": "1980s",
+            "value": "@r80",
+            "color": "ink",
+            "delay": 3.6
+          },
+          {
+            "label": "1990s",
+            "value": "@r90",
+            "color": "ink",
+            "delay": 4.8
+          },
+          {
+            "label": "2000s",
+            "value": "@r00",
+            "color": "ink",
+            "delay": 5.8
+          },
+          {
+            "label": "2010s",
+            "value": "@r10",
+            "color": "ink",
+            "delay": 6.8
+          },
+          {
+            "label": "2020s so far",
+            "value": "@r20",
+            "color": "accent",
+            "delay": 7.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6b",
+      "say": "Put together: what cost a hundred dollars in nineteen seventy costs eight hundred ninety one today. Prices are eight point nine times higher.",
+      "cap": "Put together: what cost $100 in 1970 costs $891 today. Prices are 8.9 times higher.",
+      "speed": 1.03,
+      "facts": [
+        "bill",
+        "y1970",
+        "cost_now",
+        "mult"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "COST OF THE SAME BASKET",
+        "fmt": "${:.0f}",
+        "bars": [
+          {
+            "label": "January 1970",
+            "value": "@bill",
+            "color": "ink",
+            "delay": 0.0
+          },
+          {
+            "label": "September 2026",
+            "value": "@cost_now",
+            "color": "accent",
+            "delay": 2.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6c",
+      "say": "Spread evenly, that is three point nine percent a year. It does not sound like much. At that pace, prices double about every eighteen years.",
+      "cap": "Spread evenly, that is 3.9% a year. It does not sound like much. At that pace, prices double about every 18 years.",
+      "speed": 1.03,
+      "facts": [
+        "cagr",
+        "dbl"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "AVERAGE YEARLY INCREASE, 1970 – 2026",
+        "value": "@cagr",
+        "fmt": "{:.1f}%",
+        "sub": "doubles prices about every 18 years"
+      }
+    },
+    {
+      "id": "c6x",
+      "say": "Eighteen years is about the time it takes a newborn to finish high school. One childhood, and everything costs double.",
+      "cap": "18 years is about the time it takes a newborn to finish high school. One childhood, and everything costs double.",
+      "speed": 1.03,
+      "facts": [
+        "dbl"
+      ],
+      "scene": {
+        "type": "text_card",
+        "kicker": "AT THE 56-YEAR AVERAGE PACE",
+        "lines": [
+          "one childhood",
+          "prices ×2"
+        ],
+        "step": 3.6,
+        "size": 110
+      }
+    },
+    {
+      "id": "c6d",
+      "say": "Compare that with the number you hear most. Two percent, the Federal Reserve's stated goal since twenty twelve.",
+      "cap": "Compare that with the number you hear most. 2%, the Federal Reserve's stated goal since 2012.",
+      "speed": 1.03,
+      "facts": [
+        "target",
+        "y2012"
+      ],
+      "scene": {
+        "type": "big_number",
+        "kicker": "THE FED'S INFLATION GOAL",
+        "value": "@target",
+        "fmt": "{:.0f}%",
+        "color": "ink",
+        "sub": "set on a different index (PCE), close but not identical"
+      }
+    },
+    {
+      "id": "c6e",
+      "say": "If prices had risen exactly two percent a year since nineteen seventy, the hundred dollar basket would cost three hundred and seven dollars today.",
+      "cap": "If prices had risen exactly 2% a year since 1970, the $100 basket would cost $307 today.",
+      "speed": 1.03,
+      "facts": [
+        "target",
+        "y1970",
+        "bill",
+        "path2"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "THE $100 BASKET TODAY",
+        "fmt": "${:.0f}",
+        "max": "@cost_now",
+        "bars": [
+          {
+            "label": "At 2% every year",
+            "value": "@path2",
+            "color": "ink",
+            "delay": 0.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6f",
+      "say": "It costs eight ninety one.",
+      "cap": "It costs $891.",
+      "speed": 0.95,
+      "gap": 0.4,
+      "facts": [
+        "cost_now"
+      ],
+      "scene": {
+        "type": "rehook",
+        "lines": [
+          "it costs",
+          "$891"
+        ]
+      }
+    },
+    {
+      "id": "c6g",
+      "say": "And look at where the gap came from. Prices rose three point four times in the first twenty years. In the thirty six years since, two point six times.",
+      "cap": "And look at where the gap came from. Prices rose 3.4 times in the first 20 years. In the 36 years since, 2.6 times.",
+      "speed": 1.03,
+      "gap": 0.3,
+      "facts": [
+        "m1",
+        "twenty",
+        "n36",
+        "m2"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "HOW MANY TIMES PRICES MULTIPLIED",
+        "fmt": "{:.1f}x",
+        "bars": [
+          {
+            "label": "1970 → 1990 (20 years)",
+            "value": "@m1",
+            "color": "accent",
+            "delay": 0.0
+          },
+          {
+            "label": "1990 → 2026 (36 years)",
+            "value": "@m2",
+            "color": "ink",
+            "delay": 4.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6h",
+      "say": "That is the pattern inside this bill. Most of the loss came from one stretch of high inflation that lasted more than a decade.",
+      "cap": "That is the pattern inside this bill. Most of the loss came from one stretch of high inflation that lasted more than a decade.",
+      "speed": 1.03,
+      "scene": {
+        "type": "line_chart",
+        "title": "56 YEARS OF INFLATION",
+        "dataset": "cpi_u",
+        "transform": "yoy",
+        "from": "1970-01",
+        "to": "2026-09",
+        "y": [
+          -3,
+          16
+        ],
+        "ticks": [
+          0,
+          5,
+          10,
+          15
+        ],
+        "fmt": "{:.0f}%",
+        "xticks": [
+          1970,
+          1980,
+          1990,
+          2000,
+          2010,
+          2020
+        ],
+        "draw_secs": 5.0,
+        "callout": {
+          "text": "most of the loss",
+          "at": 2.0,
+          "x": 540
+        }
+      }
+    },
+    {
+      "id": "c6i",
+      "say": "Which is why the last few years matter more than they look. Annualized, this decade is running at four point one percent. Slower than the eighties, at five point one. Faster than every decade since.",
+      "cap": "Which is why the last few years matter more than they look. Annualized, this decade is running at 4.1%. Slower than the 1980s, at 5.1%. Faster than every decade since.",
+      "speed": 1.03,
+      "facts": [
+        "a20",
+        "y1980",
+        "a80"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "YEARLY PACE OF PRICE INCREASES",
+        "fmt": "{:.1f}%",
+        "bars": [
+          {
+            "label": "1970s",
+            "value": "@a70",
+            "color": "ink",
+            "delay": 0.0
+          },
+          {
+            "label": "1980s",
+            "value": "@a80",
+            "color": "ink",
+            "delay": 0.5
+          },
+          {
+            "label": "1990s",
+            "value": "@a90",
+            "color": "ink",
+            "delay": 1.0
+          },
+          {
+            "label": "2000s",
+            "value": "@a00",
+            "color": "ink",
+            "delay": 1.5
+          },
+          {
+            "label": "2010s",
+            "value": "@a10",
+            "color": "ink",
+            "delay": 2.0
+          },
+          {
+            "label": "2020s so far",
+            "value": "@a20",
+            "color": "accent",
+            "delay": 4.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6j",
+      "say": "Whether this decade ends up looking like the eighties or the nineties depends on the next three years. The data cannot tell you that yet.",
+      "cap": "Whether this decade ends up looking like the 1980s or the 1990s depends on the next 3 years. The data cannot tell you that yet.",
+      "speed": 1.03,
+      "facts": [
+        "y1980",
+        "y1990",
+        "three"
+      ],
+      "scene": {
+        "type": "text_card",
+        "kicker": "THE 2020s",
+        "lines": [
+          "the 1980s",
+          "or the 1990s?"
+        ],
+        "step": 1.6
+      }
+    },
+    {
+      "id": "c7a",
+      "chapter": "Which year's dollars?",
+      "say": "What the data can do is translate any dollar figure from the past. Three steps.",
+      "cap": "What the data can do is translate any dollar figure from the past. 3 steps.",
+      "speed": 1.03,
+      "gap": 0.7,
+      "facts": [
+        "three"
+      ],
+      "scene": {
+        "type": "text_card",
+        "kicker": "ANY PAST DOLLAR AMOUNT",
+        "lines": [
+          "3 steps"
+        ],
+        "size": 150
+      }
+    },
+    {
+      "id": "c7b",
+      "say": "Take today's price index. Divide it by the index for the year you care about. Multiply by the dollar amount.",
+      "cap": "Take today's price index. Divide it by the index for the year you care about. Multiply by the dollar amount.",
+      "speed": 1.03,
+      "scene": {
+        "type": "text_card",
+        "kicker": "FROM THEN TO NOW",
+        "lines": [
+          "today's index",
+          "÷ that year's index",
+          "× the dollar amount"
+        ],
+        "step": 1.9,
+        "size": 76
+      }
+    },
+    {
+      "id": "c7c",
+      "say": "Try it on a salary. Fifty thousand dollars in January two thousand. To buy the same things today, it has to be ninety nine thousand, eight hundred and five.",
+      "cap": "Try it on a salary. $50,000 in January 2000. To buy the same things today, it has to be $99,805.",
+      "speed": 1.03,
+      "facts": [
+        "salary",
+        "y2000",
+        "salary_now"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "SAME BUYING POWER",
+        "fmt": "${:,.0f}",
+        "bars": [
+          {
+            "label": "January 2000",
+            "value": "@salary",
+            "color": "ink",
+            "delay": 1.0
+          },
+          {
+            "label": "September 2026",
+            "value": "@salary_now",
+            "color": "accent",
+            "delay": 5.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c7x",
+      "say": "It works backwards too. A hundred dollars today has the buying power of thirty eight dollars in January nineteen ninety.",
+      "cap": "It works backwards too. $100 today has the buying power of $38 in January 1990.",
+      "speed": 1.03,
+      "facts": [
+        "bill",
+        "back1990",
+        "y1990"
+      ],
+      "scene": {
+        "type": "bar_compare",
+        "title": "SAME BUYING POWER",
+        "fmt": "${:.0f}",
+        "bars": [
+          {
+            "label": "September 2026",
+            "value": "@bill",
+            "color": "ink",
+            "delay": 0.8
+          },
+          {
+            "label": "January 1990",
+            "value": "@back1990",
+            "color": "accent",
+            "delay": 3.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c7d",
+      "say": "If the paycheck did not double over those years, it shrank. Same number on the stub. Less in the cart.",
+      "cap": "If the paycheck did not double over those years, it shrank. Same number on the stub. Less in the cart.",
+      "speed": 1.03,
+      "scene": {
+        "type": "text_card",
+        "lines": [
+          "same number",
+          "on the stub.",
+          "less in the cart."
+        ],
+        "step": 1.5,
+        "size": 88
+      }
+    },
+    {
+      "id": "c7e",
+      "say": "So the next time you see a price, a salary, or a budget from another year, start with one question. Which year's dollars?",
+      "cap": "So the next time you see a price, a salary, or a budget from another year, start with one question. Which year's dollars?",
+      "speed": 1.03,
+      "scene": {
+        "type": "text_card",
+        "kicker": "ONE QUESTION",
+        "lines": [
+          "which year's",
+          "dollars?"
+        ],
+        "step": 4.6,
+        "size": 120
+      }
+    },
+    {
+      "id": "c7f",
+      "say": "Because the bill in the drawer never changed. It still says one hundred.",
+      "cap": "Because the bill in the drawer never changed. It still says $100.",
+      "speed": 0.98,
+      "facts": [
+        "bill"
+      ],
+      "scene": {
+        "type": "bill",
+        "value": "100",
+        "note": "(still says 100)"
+      }
+    },
+    {
+      "id": "c7g",
+      "say": "Everything around it did.",
+      "cap": "Everything around it did.",
+      "speed": 0.95,
+      "gap": 0.3,
+      "scene": {
+        "type": "line_chart",
+        "title": "COST OF WHAT $100 BOUGHT IN 1970",
+        "dataset": "cpi_u",
+        "transform": "index",
+        "base": "1970-01",
+        "from": "1970-01",
+        "to": "2026-09",
+        "y": [
+          0,
+          950
+        ],
+        "ticks": [
+          100,
+          300,
+          500,
+          700,
+          900
+        ],
+        "fmt": "${:.0f}",
+        "xticks": [
+          1970,
+          1980,
+          1990,
+          2000,
+          2010,
+          2020
+        ],
+        "draw_secs": 2.4
+      }
+    }
+  ],
+  "insight": {
+    "text": "Of the $89 a 1970 $100 bill has lost, $70 was already gone by 1990; the 2020s pace of 4.1 percent a year sits between the 1980s and the 1990s.",
+    "facts": [
+      "bill",
+      "y1970",
+      "y1990",
+      "y2020",
+      "y1980",
+      "lost_now",
+      "lost_1990",
+      "a20"
+    ]
+  }
+}

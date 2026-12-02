@@ -1,0 +1,39 @@
+{
+ "_comment": "Publishing policy. Sample values, switched off; production reads its own copy from PTA_OPS_DIR.",
+ "enabled": false,
+ "timezone": "Asia/Seoul",
+ "per_day": {
+  "short": 1,
+  "long": 1
+ },
+ "per_week": {
+  "short": 7,
+  "long": 1
+ },
+ "min_delay_hours": 12,
+ "require_no_warn": true,
+ "category_id": "27",
+ "language": "en",
+ "made_for_kids": false,
+ "max_consecutive_failures": 3,
+ "daily_formats": [
+  "short"
+ ],
+ "long_weekday": 6,
+ "captions": true,
+ "playlists": {
+  "short": "Price Tag Atlas Shorts",
+  "long": "Price Tag Atlas: Full Breakdowns",
+  "series": {
+   "paycheck-vs-rent": "Paycheck vs Rent"
+  }
+ },
+ "publish_slots": {
+  "timezone": "America/New_York",
+  "times": [
+   "07:00",
+   "12:00",
+   "18:00"
+  ]
+ }
+}
