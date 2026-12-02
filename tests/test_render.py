@@ -339,3 +339,36 @@ def test_source_line_stays_inside_its_column():
     assert frames.source_rows("Source: BLS CPI-U", style.LONG_TEXT_W, 22) == [("Source: BLS CPI-U", 22)]
     one = frames.source_rows("Sources:" + "x" * 300, 600, 22)
     assert font(one[0][1], "Medium").getlength(one[0][0]) <= 600 or one[0][1] == 12
+
+
+def test_title_band_keeps_the_title_and_the_safe_zone(cpi, sample_plan):
+    import numpy as np
+    from pta import plan as planmod
+    from pta.agents import reviewer
+    plan = planmod.resolve(sample_plan)
+    rows, size = frames.title_rows(plan["titles"][0])
+    assert " ".join(rows) == plan["titles"][0] and len(rows) == 2 and size == style.TITLE_SIZE  # the title, word for word
+    assert frames.title_rows("Paycheck vs Rent: Nurses in Austin")[0] == ["Paycheck vs Rent:", "Nurses in Austin"]
+    assert frames.title_rows("Rent")[0] == ["Rent"]
+    # rows sit in the band, below the player's top icons, and the picture still ends at the bottom safe line
+    assert style.TITLE_ROWS_Y[1] + style.TITLE_SIZE / 2 < style.TITLE_BAR_H and style.TITLE_ROWS_Y[0] - style.TITLE_SIZE / 2 > 200
+    tl = frames.timeline(plan, [2.0] * len(plan["script"]))
+    load = {"cpi_u": cpi}.__getitem__
+    n = int((tl["starts"][1] + 1.5) * style.FPS)
+    off, on = frames.render_frame(plan, tl, n, load), frames.render_frame({**plan, "title_bar": True}, tl, n, load)
+    assert on.size == off.size and frames.render_frame({**plan, "title_bar": True}, tl, n, load).tobytes() == on.tobytes()
+    a = np.asarray(on).astype(int)
+    band = a[:style.TITLE_BAR_H]
+    assert (band[:150] == np.array(style.INK)).all()  # empty above the rows
+    assert (np.abs(band - np.array(style.CREAM)).sum(axis=2) < 30).any() and (np.abs(band - np.array(style.RED)).sum(axis=2) < 30).any()
+    # nothing but paper where the frame was moved away from: under the bottom safe line and beside the smaller picture
+    paper = np.abs(a - np.array(style.CREAM)).sum(axis=2) < 60
+    assert paper[style.SAFE_BOTTOM + 8:].all() and paper[style.TITLE_BAR_H:, :40].all()
+    # the lowest text (the source line) is still above the bottom safe line
+    def lowest(im):
+        ink = np.abs(np.asarray(im).astype(int) - np.array(style.CREAM)).sum(axis=2) > 120
+        return int(np.where(ink.any(axis=1))[0].max())
+    assert lowest(off) <= lowest(on) <= style.SAFE_BOTTOM
+    long_title = {**plan, "title_bar": True, "titles": ["word " * 19 + "end", plan["titles"][1]]}
+    assert reviewer.check_title_bar(long_title) and not reviewer.check_title_bar({**plan, "title_bar": True})
+    assert not reviewer.check_title_bar({**long_title, "title_bar": False})

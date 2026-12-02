@@ -53,5 +53,14 @@
   "window_days": 28,
   "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control.",
   "after": "exp001-short-style"
+ },
+ {
+  "id": "exp007-short-title-bar",
+  "hypothesis": "Sample definition: variant T does better than variant N on the metric below.",
+  "variable": "title_variant",
+  "metric": "averageViewPercentage at 7 days",
+  "sample_min": 12,
+  "window_days": 28,
+  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
  }
 ]

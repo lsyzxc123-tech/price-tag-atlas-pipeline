@@ -440,7 +440,19 @@ def check_layout(plan: dict, tl: dict, load) -> list[str]:
                 frames.render_frame(plan, tl, int((start + span * frac) * style.FPS), load)
     finally:
         style.TRACK_OVERFLOW = False
-    return [f"text runs off the frame: {s!r}" for s in sorted(style.OVERFLOW)]
+    return [f"text runs off the frame: {s!r}" for s in sorted(style.OVERFLOW)] + check_title_bar(plan)
+
+
+def check_title_bar(plan: dict) -> list[str]:
+    """The fixed title band shows titles[0] and nothing else, so it can only fail by not fitting."""
+    from ..render import frames
+    if plan.get("format") != "short" or not plan.get("title_bar"):
+        return []
+    rows, size = frames.title_rows(plan["titles"][0])
+    if size < style.TITLE_SIZE_FLOOR:
+        return [f"title is too long for the title band ({' / '.join(rows)!r} needs {size} px type, the smallest allowed is "
+                f"{style.TITLE_SIZE_FLOOR}): shorten titles[0]"]
+    return []
 
 
 def preflight(prep: dict) -> list[str]:

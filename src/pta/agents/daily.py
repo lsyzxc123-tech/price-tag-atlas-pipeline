@@ -117,21 +117,22 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         analyst.register_experiments(con)
         variant = analyst.next_variant(con, fmt)
         length = analyst.next_length_variant(con, fmt)
+        title_bar = analyst.next_title_variant(con, fmt) == "T"
         try:
-            path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, length=length, env=env)
+            path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, length=length, title_bar=title_bar, env=env)
         except planner.PlanRejected as e:
             if length != "L":
                 raise
             step("plan_long_cut_rejected", error=str(e)[:200])  # exp005: fall back to the usual length, not counted as L
             length = "S"
-            path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, env=env)
+            path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, title_bar=title_bar, env=env)
     except planner.PlanRejected as e:
         return stop(f"plan rejected after {planner.MAX_REVISIONS} revisions: {e}")
     except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
         return stop(f"planner: {e}")
     vid = json.loads(path.read_text())["video_id"]
     out["video_id"] = vid
-    step("plan", file=path.name, style_variant=variant, length_variant=length)
+    step("plan", file=path.name, style_variant=variant, length_variant=length, title_variant="T" if title_bar else "N")
 
     # Owner, 2026-12-02: what the review finds goes back to the writer once and the video is made again; a second
     # failure stops the run. The API budget caps apply to the rewrite like to any other call.

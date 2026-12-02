@@ -16,7 +16,7 @@ PRESET = "paper_editorial"
 # Motion variants for the first style experiment (exp001-short-style). A is the approved look and the default.
 # B keeps colours, type and layout and only moves more: a zoom-out on the opening line, harder cuts, faster drift.
 VARIANTS = {"A": {"punch": 0.06, "drift": 0.035, "open": 0.0}, "B": {"punch": 0.11, "drift": 0.06, "open": 0.12}}
-PRESET_VERSION = "7"  # 7: captions come up on the measured start of their first word. 6: captions timed on the voice's own clock (silences taken out), so none starts or sits in a silence. 5: the source line wraps inside its column. 4: captions never start inside a breath, the bill keeps the lost amount marked. 3: mobile legibility (larger type, darker labels, captions nearer the chart), numbers settle before the cut
+PRESET_VERSION = "8"  # 8: shorts can carry a fixed title band at the top (plan["title_bar"]); nothing else moves. 7: captions come up on the measured start of their first word. 6: captions timed on the voice's own clock (silences taken out), so none starts or sits in a silence. 5: the source line wraps inside its column. 4: captions never start inside a breath, the bill keeps the lost amount marked. 3: mobile legibility (larger type, darker labels, captions nearer the chart), numbers settle before the cut
 
 FPS = 30
 SS = 2  # supersampling factor
@@ -52,6 +52,13 @@ CAPTION_MAX_WORDS = 3
 CAPTION_MAX_CHARS = 32
 SOURCE_Y = 1580  # inside the 15% mobile safe zone (288..1632)
 SAFE_TOP, SAFE_BOTTOM = 288, 1632
+# Fixed title band for shorts (exp007-short-title-bar): an ink band at the top with the video's own title in two rows,
+# on screen for the whole video. The picture below it is the usual frame from TITLE_CROP_TOP down (nothing is drawn
+# above that line), made smaller towards SAFE_BOTTOM, so everything stays above that line. The rows sit under the player's top icons; the band above them is left empty on purpose.
+TITLE_BAR_H = 360
+TITLE_CROP_TOP = 200
+TITLE_ROWS_Y = (238, 310)
+TITLE_SIZE, TITLE_SIZE_FLOOR, TITLE_MAX_W = 62, 44, 960
 FONT_ASSET_IDS = ["font:inter-display"]
 
 

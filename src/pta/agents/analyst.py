@@ -47,6 +47,23 @@ def next_variant(con: sqlite3.Connection, fmt: str) -> str:
     return "AB"[n % 2]
 
 
+def next_title_variant(con: sqlite3.Connection, fmt: str) -> str:
+    """N, N, T, T over uploaded shorts while exp007 has no result: 'T' puts the fixed title band on the short.
+    In pairs so it stays balanced against the alternating style of exp001 (four shorts cover every pair) and, over
+    twelve, against the three publish times of exp004. Not registered: N. Afterwards T only when the result starts
+    with 'T' (e.g. 'T adopted ...'). Long-form is always N."""
+    if fmt != "short":
+        return "N"
+    r = con.execute("SELECT result FROM experiments WHERE id='exp007-short-title-bar'").fetchone()
+    if r is None:
+        return "N"
+    if r["result"]:
+        return "T" if r["result"].startswith("T") else "N"
+    n = con.execute("SELECT COUNT(*) FROM publications WHERE format='short' AND title_variant IS NOT NULL "
+                    "AND status IN ('SCHEDULED','PRIVATE','PUBLIC')").fetchone()[0]
+    return "NNTT"[n % 4]
+
+
 def next_publish_slot(con: sqlite3.Connection, fmt: str, times: list[str]) -> str | None:
     """Rotate the publish times over uploaded shorts while exp004 has no result. Afterwards: the adopted time when the
     result starts with one (e.g. '18:00 adopted ...'), otherwise the earliest. Long-form gets no slot."""

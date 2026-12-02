@@ -160,6 +160,42 @@ def source_rows(text: str, max_w: float, size: int) -> list[tuple[str, int]]:
     return [shrink(a), shrink(b)]
 
 
+def title_rows(title: str) -> tuple[list[str], int]:
+    """The video's title as the one or two rows of the title band, and the type size that fits both.
+    It breaks after a colon, dash or question mark when the title has one, else where the two rows are most even.
+    A size under style.TITLE_SIZE_FLOOR means the title is too long for the band (the layout check rejects it)."""
+    words = title.split()
+
+    def width(rows: list[str]) -> float:
+        return max(font(100, "Black").getlength(r) for r in rows)
+
+    cuts = [k for k in range(1, len(words)) if words[k - 1][-1] in ":?!" or words[k - 1] in ("-", "–", "—", "|")]
+    cuts = cuts or list(range(1, len(words)))
+    rows = min(([" ".join(words[:k]), " ".join(words[k:])] for k in cuts), key=width, default=[title])
+    rows = [r.rstrip(" -–—|") if k == 0 else r for k, r in enumerate(rows)]
+    return rows, min(style.TITLE_SIZE, int(style.TITLE_MAX_W / width(rows) * 100))
+
+
+def _title_bar(im: Image.Image, plan: dict, inverted: bool) -> Image.Image:
+    """Put the fixed title band on a finished short frame: the frame moves down and shrinks, the band goes on top."""
+    w, h = im.size
+    k = (style.SAFE_BOTTOM - style.TITLE_BAR_H) / (style.SAFE_BOTTOM - style.TITLE_CROP_TOP)
+    part = im.crop((0, style.TITLE_CROP_TOP, w, h))
+    part = part.resize((round(w * k), round(part.height * k)), Image.LANCZOS)
+    out = Image.new("RGB", (w, h), style.INK) if inverted else style._paper(w, h).resize((w, h), Image.LANCZOS)
+    out.paste(part, ((w - part.width) // 2, style.TITLE_BAR_H))
+    d = ImageDraw.Draw(out)
+    d.rectangle((0, 0, w, style.TITLE_BAR_H - 1), fill=style.INK)
+    if inverted:  # an ink scene under an ink band: a hairline keeps the band a band
+        d.line([(0, style.TITLE_BAR_H), (w, style.TITLE_BAR_H)], fill=(60, 60, 66), width=2)
+    rows, size = title_rows(plan["titles"][0])
+    f = font(max(size, style.TITLE_SIZE_FLOOR), "Black")
+    ys = style.TITLE_ROWS_Y if len(rows) > 1 else (sum(style.TITLE_ROWS_Y) / 2,)
+    for k, (row, y) in enumerate(zip(rows, ys)):
+        d.text((w / 2, y), row, font=f, fill=style.RED if k == len(rows) - 1 and len(rows) > 1 else style.CREAM, anchor="mm")
+    return out
+
+
 def render_frame(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     if plan["format"] == "long":
         return _render_long(plan, tl, n, load)
@@ -183,4 +219,4 @@ def render_frame(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     for k, (part, size) in enumerate(source_rows(plan["source_line"], w - 80, 24)):
         ImageDraw.Draw(im).text((w / 2, style.SOURCE_Y + 30 * k), part, font=font(size, "Medium"),
                                 fill=(150, 150, 150) if inverted else MUTED, anchor="mm")
-    return im
+    return _title_bar(im, plan, inverted) if plan.get("title_bar") else im
