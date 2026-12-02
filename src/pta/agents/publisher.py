@@ -173,10 +173,12 @@ def publish(video_id: str, con: sqlite3.Connection, *, uploader=None, now: dt.da
             session = row["session_uri"]
         else:
             session = uploader.start_upload(video, body)
-            con.execute("INSERT INTO publications(upload_key, video_id, platform, privacy, publish_at, status, format, session_uri) "
-                        "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(upload_key) DO UPDATE SET status='UPLOADING', session_uri=excluded.session_uri, "
+            # created_at comes from the same clock the limits are counted on (`now`), not from the database's own clock
+            con.execute("INSERT INTO publications(upload_key, video_id, platform, privacy, publish_at, status, format, session_uri, created_at) "
+                        "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(upload_key) DO UPDATE SET status='UPLOADING', session_uri=excluded.session_uri, "
                         "publish_at=excluded.publish_at, error=NULL",
-                        (key, video_id, uploader.name, "private", publish_at, "UPLOADING", g["format"], session))
+                        (key, video_id, uploader.name, "private", publish_at, "UPLOADING", g["format"], session,
+                         now.astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
             con.execute("UPDATE publications SET variant=?, publish_slot=?, length_variant=?, title_variant=? WHERE upload_key=?",
                         (g["plan"].get("style_variant", "A"), slot,
                          g["plan"].get("length_variant", "S") if g["format"] == "long" else None,
