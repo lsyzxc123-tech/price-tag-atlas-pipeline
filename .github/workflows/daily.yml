@@ -45,10 +45,10 @@ on:
   schedule:
     # GitHub은 예약 실행을 늦게 시작하거나 건너뛸 수 있다. 실행이 없었는지는 actions/runs?event=schedule 로 확인한다.
     - cron: "17 21 * * *" # 매일 06:17 KST
-    # 공개 확인만(영상 제작 없음, Claude API 호출 없음): 공개 시각(미국 동부 07/12/18시) 30분 뒤. 서머타임 중에는 1시간 30분 뒤가 된다.
-    - cron: "30 12 * * *"
-    - cron: "30 17 * * *"
-    - cron: "30 23 * * *"
+    # 공개 확인만(영상 제작 없음, Claude API 호출 없음): 공개 시각(미국 동부 07/12/18시) 35분 뒤. 서머타임 중에는 1시간 35분 뒤가 된다.
+    - cron: "35 12 * * *"
+    - cron: "35 17 * * *"
+    - cron: "35 23 * * *"
 permissions:
   contents: read
 concurrency:
