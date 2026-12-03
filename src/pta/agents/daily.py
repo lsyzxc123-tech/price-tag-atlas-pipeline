@@ -131,6 +131,9 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         return stop("auto-publish policy not approved (config/autopublish.json enabled=false)")
     if client is None and not claude_api.available():
         return stop("Claude API key is not set; Planner is off")
+    zone_day = now.astimezone(publisher.ZoneInfo(policy["timezone"])).date().isoformat()
+    if fails_today(con, zone_day) >= MAX_FAILS_PER_DAY:
+        return stop("remake cap: today's failed attempts are used up")  # before any paid call
     if tts is None and env != "dev" and not tts_kokoro.timing_ready():
         # found before the script is paid for: without these the render would be estimated and the review would fail it
         return stop("caption word timing unavailable: onnx and kokoro-onnx>=0.6 must be installed")
@@ -283,18 +286,23 @@ def claim_production_day(con: sqlite3.Connection, now: dt.datetime | None = None
     tz = tz or "Asia/Seoul"
     today = now.astimezone(publisher.ZoneInfo(tz)).date().isoformat()
     if db.get_setting(con, PRODUCTION_DAY) == today:
-        return None
+        # Owner, 2026-12-04: data needs a video every day. A day that ended without a passed, uploaded video stays open for
+        # the next stand-in or manual production, until the day's failed attempts reach MAX_FAILS_PER_DAY.
+        if video_today(con, today, tz) or fails_today(con, today) >= MAX_FAILS_PER_DAY:
+            return None
+        return today
     db.set_setting(con, PRODUCTION_DAY, today)
     return today
 
 
-def release_unmade_day(con: sqlite3.Connection, day: str, outs: list[dict]) -> bool:
-    """A production that stopped before any video was rendered (the plan failed its checks, no data) leaves the day
-    open for one more try: the next stand-in or manual production may run once. A rendered or uploaded video never does."""
-    if any(o["result"] == "OK" or any(s.get("step") == "produce" for s in o["steps"]) for o in outs):
-        return False
-    db.set_setting(con, PRODUCTION_DAY, f"{day}+retry")
-    return True
+def video_today(con: sqlite3.Connection, day: str, tz: str = "Asia/Seoul") -> bool:
+    """A video that passed the review was uploaded today (local day)."""
+    zone = publisher.ZoneInfo(tz)
+    for r in con.execute("SELECT created_at FROM publications WHERE status != 'REMOVED'").fetchall():
+        made = dt.datetime.fromisoformat(r["created_at"]).replace(tzinfo=dt.timezone.utc)
+        if made.astimezone(zone).date().isoformat() == day:
+            return True
+    return False
 
 
 STANDIN_LINE = "예약 제작(06:17)이 시작되지 않아 06:50 대체 실행이 오늘 제작을 돌렸다. GitHub 예약 실행이 빠진 날이다"
@@ -397,6 +405,8 @@ def stop_line(o: dict) -> str:
         return f"정지: {vid}. YouTube API 하루 쿼터를 다 씀. 쿼터는 태평양 시간 자정에 초기화되고 다음 정기 실행에서 다시 시도한다"
     if reason.startswith("auto-publish policy"):
         return f"정지: {vid}. 자동 공개가 꺼져 있음(오너가 '공개 켜' 하기 전까지 정상)"
+    if reason.startswith("remake cap"):
+        return f"정지: {vid}. 오늘 재제작 실패 상한({MAX_FAILS_PER_DAY}회)을 다 씀. 비용 보호로 멈췄다. 다음 날 정기 실행에서 다시 시도한다"
     if reason.startswith("publish limits"):
         return f"정지: {vid}. 오늘·이번 주 업로드 한도를 채움. 다음 정기 실행에서 이어간다"
     if reason.startswith("no dataset"):
