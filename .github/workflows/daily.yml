@@ -45,6 +45,8 @@ on:
   schedule:
     # GitHub은 예약 실행을 늦게 시작하거나 건너뛸 수 있다. 실행이 없었는지는 actions/runs?event=schedule 로 확인한다.
     - cron: "17 21 * * *" # 매일 06:17 KST
+    # 대체 실행: 06:17 예약이 시작되지 않은 날만 제작한다(오늘 제작이 이미 시작됐으면 아무것도 안 함, Claude API 호출 없음)
+    - cron: "50 21 * * *" # 매일 06:50 KST
     # 공개 확인만(영상 제작 없음, Claude API 호출 없음): 공개 시각(미국 동부 07/12/18시) 35분 뒤. 서머타임 중에는 1시간 35분 뒤가 된다.
     - cron: "35 12 * * *"
     - cron: "35 17 * * *"
@@ -57,12 +59,12 @@ concurrency:
 jobs:
   run:
     # Production (06:17 KST) needs PTA_AUTORUN=true. The publish checks only read, and run once the ops repository is set.
-    if: github.event_name == 'workflow_dispatch' || (github.event.schedule == '17 21 * * *' && vars.PTA_AUTORUN == 'true') || (github.event.schedule != '17 21 * * *' && vars.PTA_OPS_REPO != '')
+    if: github.event_name == 'workflow_dispatch' || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *') && vars.PTA_AUTORUN == 'true') || (github.event.schedule != '17 21 * * *' && github.event.schedule != '50 21 * * *' && vars.PTA_OPS_REPO != '')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       # 정기 제작과, PTA_AUTORUN이 켜진 상태에서 production=yes로 돌린 수동 실행만 prod(검수 통과분을 정책대로 예약 공개). 그 밖의 수동 실행·공개 확인은 test(항상 비공개)
-      APP_ENV: ${{ vars.PTA_ENV || ((github.event.schedule == '17 21 * * *' || (inputs.production == 'yes' && vars.PTA_AUTORUN == 'true')) && 'prod' || 'test') }}
+      APP_ENV: ${{ vars.PTA_ENV || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *' || (inputs.production == 'yes' && vars.PTA_AUTORUN == 'true')) && 'prod' || 'test') }}
       # 비워 두면 코드 기본값: 제목 결정·대본 claude-opus-5-5, 벤치마크 요약 claude-haiku-5-5
       PTA_MODEL_PACKAGING: ${{ vars.PTA_MODEL_PACKAGING }}
       PTA_MODEL_SCRIPT: ${{ vars.PTA_MODEL_SCRIPT }}
@@ -96,12 +98,12 @@ jobs:
           command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
           pip install -q --require-hashes -r requirements.lock && pip install -q --no-deps --no-build-isolation -e .
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: env.CONFIRM != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *') # 공개 확인만 하는 실행은 음성 모델이 필요 없다
+        if: env.CONFIRM != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *') # 공개 확인만 하는 실행은 음성 모델이 필요 없다
         with:
           path: models
           key: kokoro-v1.0
       - name: Voice model
-        if: env.CONFIRM != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *')
+        if: env.CONFIRM != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *')
         run: scripts/get_models.sh
       - name: Private ops # after every install and download, so nothing fetched from the network runs beside the key
         env:
@@ -138,7 +140,7 @@ jobs:
             [ -z "$TOPIC$FORMAT$REDESCRIBE$RELEASE$RETIRE$CHAPTERS$CONFIRM$METRIC$REDO" ] || { echo "production=yes는 다른 칸을 비우고 쓴다"; exit 2; }
             [ "$APP_ENV" = "prod" ] || { echo "production=yes는 PTA_AUTORUN이 true일 때만 된다"; exit 2; }
           fi
-          if [ "$CONFIRM" = "yes" ] || { [ -n "$SCHEDULE" ] && [ "$SCHEDULE" != "17 21 * * *" ]; }; then
+          if [ "$CONFIRM" = "yes" ] || { [ -n "$SCHEDULE" ] && [ "$SCHEDULE" != "17 21 * * *" ] && [ "$SCHEDULE" != "50 21 * * *" ]; }; then
             pta confirm
           elif [ -n "$METRIC" ]; then
             [[ "$METRIC" =~ ^[a-z][0-9]{3}\ [A-Za-z]+\ [0-9]+(\.[0-9]+)?$ ]] || { echo "metric은 'l005 impressionsCtr 4.2' 꼴이어야 한다"; exit 2; }
@@ -174,6 +176,9 @@ jobs:
             args=()
             [ -n "$TOPIC" ] && args+=(--topic "$TOPIC")
             [ -n "$FORMAT" ] && args+=(--format "$FORMAT")
+            # The day's production (schedule, stand-in, production=yes) runs once a day, whichever starts first
+            { [ -n "$SCHEDULE" ] || [ "$PRODUCTION" = "yes" ]; } && args+=(--once-a-day)
+            [ "$SCHEDULE" = "50 21 * * *" ] && args+=(--standin)
             pta run-daily "${args[@]}"
           fi
           ) > "$PTA_RUN_LOG" 2>&1
