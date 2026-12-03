@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+import statistics
 
 from ..core import config
 from ..core.log import get_logger
@@ -200,3 +201,22 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
         out["snapshots"] += 1
     con.commit()
     return out
+
+
+def breakout_context(con: sqlite3.Connection, fmt: str, *, ratio: float = 3.0, min_videos: int = 3) -> str | None:
+    """Our own videos of this format whose latest views (2, 7 or 28 days) are at least `ratio` times the format's median.
+    The 28-day reading counts too: competitor long-forms broke out about four weeks after publishing."""
+    rows = con.execute(
+        "SELECT p.video_id, s.title, m.views, m.age_hours FROM publications p "
+        "JOIN (SELECT video_id, value views, age_hours FROM metrics m1 WHERE name='views' AND age_hours="
+        "(SELECT MAX(age_hours) FROM metrics m2 WHERE m2.video_id=m1.video_id AND m2.name='views')) m ON m.video_id=p.video_id "
+        "LEFT JOIN scripts s ON s.video_id=p.video_id WHERE p.status='PUBLIC' AND p.format=?", (fmt,)).fetchall()
+    if len(rows) < min_videos:
+        return None
+    med = statistics.median(r["views"] for r in rows)
+    hits = [r for r in rows if med > 0 and r["views"] >= ratio * med]
+    if not hits:
+        return None
+    return ("Our breakout videos (views at least %.0fx our %s median of %d). Prefer a follow-up that asks the same question "
+            "for another occupation, city or year, with a different number, finding and title structure:\n" % (ratio, fmt, med)
+            + "\n".join(f"- {r['title'] or r['video_id']}: {int(r['views'])} views at day {r['age_hours'] // 24}" for r in hits[:3]))

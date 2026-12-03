@@ -170,3 +170,18 @@ def test_tracker_without_api_and_benchmark_counts_young_channels(con):
     st = benchmark.stats(rows, NOW)
     assert st["channels_under_1y"] == 1 and st["pct_videos_from_channels_under_1y"] == 67 and st["median_views_channels_under_1y"] == 200
     assert benchmark.stats([{**r, "channel_published_at": None} for r in rows], NOW)["channels_under_1y"] is None
+
+
+def test_breakout_context_counts_the_28_day_reading(con):
+    from pta.agents import analyst
+    views = {"l1": [(168, 300), (672, 400)], "l2": [(168, 250)], "l3": [(168, 200), (672, 5000)], "l4": [(168, 350)]}
+    for vid, snaps in views.items():
+        con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format) VALUES(?,?,?,?,?)",
+                    (vid, vid, "youtube", "PUBLIC", "long"))
+        con.execute("INSERT INTO scripts(video_id, format, hook, text, plan_sha256, title) VALUES(?,?,?,?,?,?)",
+                    (vid, "long", "h", "t", "x", f"Title {vid}"))
+        for age, v in snaps:
+            con.execute("INSERT INTO metrics(video_id, age_hours, name, value) VALUES(?,?,?,?)", (vid, age, "views", v))
+    ctx = analyst.breakout_context(con, "long")
+    assert "Title l3: 5000 views at day 28" in ctx and "Title l1" not in ctx  # low at day 7, a breakout by day 28
+    assert analyst.breakout_context(con, "short") is None
