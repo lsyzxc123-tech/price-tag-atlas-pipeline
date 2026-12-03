@@ -38,3 +38,30 @@ def test_stand_in_says_so_in_the_owner_summary(con, monkeypatch):
     cli.main(["run-daily", "--once-a-day", "--standin"])
     assert sent["text"].splitlines()[1] == daily.STANDIN_LINE
     assert daily.STANDIN_LINE not in daily.message([{"result": "HOLD", "reason": "x", "env": "prod", "steps": []}])
+
+
+HELD_PLAN = {"result": "HOLD", "reason": "plan rejected after 2 revisions", "env": "prod", "steps": [{"step": "plan"}]}
+HELD_REVIEW = {"result": "HOLD", "reason": "review", "env": "prod", "steps": [{"step": "produce"}, {"step": "review"}]}
+
+
+def _run(monkeypatch, outs, calls):
+    monkeypatch.setattr(daily, "run_day", lambda *a, **k: calls.append(1) or [dict(o) for o in outs])
+    monkeypatch.setattr(daily, "notify", lambda *a, **k: "off")
+    return cli.main(["run-daily", "--once-a-day"])
+
+
+def test_a_day_with_no_video_made_gets_exactly_one_more_try(con, monkeypatch):
+    calls = []
+    _run(monkeypatch, [HELD_PLAN], calls)
+    _run(monkeypatch, [HELD_PLAN], calls)  # the retry runs and fails the same way
+    _run(monkeypatch, [HELD_PLAN], calls)  # no third run
+    assert len(calls) == 2
+
+
+def test_a_rendered_or_uploaded_video_closes_the_day(con, monkeypatch):
+    for outs in ([HELD_REVIEW], [{"result": "OK", "env": "prod", "steps": []}]):
+        con.execute("DELETE FROM settings"); con.commit()
+        calls = []
+        _run(monkeypatch, outs, calls)
+        _run(monkeypatch, outs, calls)
+        assert len(calls) == 1
