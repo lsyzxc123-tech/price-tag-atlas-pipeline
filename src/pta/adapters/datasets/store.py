@@ -29,10 +29,10 @@ def fetch(dataset_id: str, con: sqlite3.Connection | None = None, *, _get=http.g
     for i, src in enumerate(ds.sources):
         try:
             url = src.url
-            if src.key_env:
-                if not os.environ.get(src.key_env):
-                    raise ValueError(f"{src.key_env} is not set")
-                url += "&key=" + os.environ[src.key_env]
+            if src.key_env and os.environ.get(src.key_env):
+                url += f"&{src.key_param}=" + os.environ[src.key_env]
+            elif src.key_env and not src.key_optional:
+                raise ValueError(f"{src.key_env} is not set")
             raw = _get(url, data=src.body()) if src.body else _get(url)
             parsed = src.parse(raw)
             series, period = parsed if isinstance(parsed, tuple) else (parsed, None)

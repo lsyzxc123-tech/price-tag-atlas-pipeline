@@ -159,8 +159,27 @@ def test_electricity_datasets_come_from_the_bls_api():
     raw = json.dumps({"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"data": [
         {"year": "2026", "period": "M10", "value": "0.190"}, {"year": "2026", "period": "M13", "value": "0.18"},
         {"year": "2025", "period": "M10", "value": "-"}]}]}}).encode()
-    for ds, series in (("cpi_electricity", "CUUR0000SEHF01"), ("avg_price_electricity", "APU000072610")):
+    for ds, series in (("cpi_electricity", "CUUR0000SEHF01"), ("avg_price_electricity", "APU000072610"),
+                       ("cpi_apparel", "CUUR0000SAA"), ("cpi_furnishings", "CUUR0000SAH3"), ("cpi_new_vehicles", "CUUR0000SETA01")):
         d = registry.DATASETS[ds]
         assert d.sources[0].url.startswith("https://api.bls.gov/publicAPI/v2/timeseries/data/" + series + "?")
         assert d.publisher == "U.S. Bureau of Labor Statistics" and "shutdown" in d.caveats
         assert d.sources[0].parse(raw) == {"2026-10": 0.19}  # annual average and missing month left out
+
+
+def test_bls_get_sends_the_key_only_when_set(monkeypatch, tmp_path):
+    raw = json.dumps({"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"data": [
+        {"year": "2026", "period": f"M{m:02d}", "value": "1.0"} for m in range(1, 13)]}]}}).encode()
+    asked = []
+
+    def get(url, data=None):
+        asked.append(url)
+        return raw
+    monkeypatch.delenv("BLS_API_KEY", raising=False)
+    store.fetch("cpi_apparel", _get=get)
+    monkeypatch.setenv("BLS_API_KEY", "abcdef123456")
+    store.fetch("cpi_apparel", _get=get)
+    assert "registrationkey" not in asked[0] and asked[1].endswith("&registrationkey=abcdef123456")
+    monkeypatch.delenv("CENSUS_API_KEY", raising=False)
+    with pytest.raises(Exception):  # a required key still stops the source
+        store.fetch("acs_metro_rent", _get=get)

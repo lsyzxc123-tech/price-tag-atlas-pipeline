@@ -177,6 +177,12 @@ class Source:
     note: str
     body: Callable[[], bytes] | None = None  # POST body builder; None = GET
     key_env: str | None = None  # env var holding an API key, sent as &key=; never stored or logged
+    key_param: str = "key"  # query parameter the key goes in
+    key_optional: bool = False  # True: without the variable the request goes out keyless (BLS: lower daily limit)
+
+
+# free registration key when set: 500 queries a day instead of 25 per shared runner IP
+BLS_KEY = {"key_env": "BLS_API_KEY", "key_param": "registrationkey", "key_optional": True}
 
 
 @dataclass(frozen=True)
@@ -215,7 +221,7 @@ DATASETS: dict[str, Dataset] = {
         landing_url="https://www.bls.gov/cpi/",
         license="U.S. Government work, public domain",
         sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SEHF01?startyear=2017&endyear=2026",
-                        parse_bls_api, "BLS Public API v2 (10-year window without a key)"),),
+                        parse_bls_api, "BLS Public API v2, 10-year window", **BLS_KEY),),
         caveats="An index of the price of residential electricity, not a bill: it does not count how much power a home uses. "
                 "2025-10 was not collected (federal shutdown); compute year-over-year by date, never by row offset.",
     ),
@@ -226,9 +232,45 @@ DATASETS: dict[str, Dataset] = {
         landing_url="https://www.bls.gov/cpi/factsheets/average-prices.htm",
         license="U.S. Government work, public domain",
         sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/APU000072610?startyear=2017&endyear=2026",
-                        parse_bls_api, "BLS Public API v2 (10-year window without a key)"),),
+                        parse_bls_api, "BLS Public API v2, 10-year window", **BLS_KEY),),
         caveats="Average price per kilowatt-hour paid by urban households, including fees and taxes; a national average, "
                 "not a state or utility rate. 2025-10 was not collected (federal shutdown).",
+    ),
+    "cpi_apparel": Dataset(
+        id="cpi_apparel",
+        title="CPI-U, U.S. city average, apparel, NSA (CUUR0000SAA)",
+        publisher="U.S. Bureau of Labor Statistics",
+        landing_url="https://www.bls.gov/cpi/",
+        license="U.S. Government work, public domain",
+        sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SAA?startyear=2017&endyear=2026",
+                        parse_bls_api, "BLS Public API v2, 10-year window", **BLS_KEY),),
+        caveats="A price index for this item group, not a price in dollars; the index base differs between items, so compare "
+                "percentage changes, never index levels across items. 2025-10 was not collected (federal shutdown); compute "
+                "changes by date, never by row offset.",
+    ),
+    "cpi_furnishings": Dataset(
+        id="cpi_furnishings",
+        title="CPI-U, U.S. city average, household furnishings and operations, NSA (CUUR0000SAH3)",
+        publisher="U.S. Bureau of Labor Statistics",
+        landing_url="https://www.bls.gov/cpi/",
+        license="U.S. Government work, public domain",
+        sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SAH3?startyear=2017&endyear=2026",
+                        parse_bls_api, "BLS Public API v2, 10-year window", **BLS_KEY),),
+        caveats="A price index for this item group, not a price in dollars; the index base differs between items, so compare "
+                "percentage changes, never index levels across items. 2025-10 was not collected (federal shutdown); compute "
+                "changes by date, never by row offset.",
+    ),
+    "cpi_new_vehicles": Dataset(
+        id="cpi_new_vehicles",
+        title="CPI-U, U.S. city average, new vehicles, NSA (CUUR0000SETA01)",
+        publisher="U.S. Bureau of Labor Statistics",
+        landing_url="https://www.bls.gov/cpi/",
+        license="U.S. Government work, public domain",
+        sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SETA01?startyear=2017&endyear=2026",
+                        parse_bls_api, "BLS Public API v2, 10-year window", **BLS_KEY),),
+        caveats="A price index for this item group, not a price in dollars; the index base differs between items, so compare "
+                "percentage changes, never index levels across items. 2025-10 was not collected (federal shutdown); compute "
+                "changes by date, never by row offset.",
     ),
     "oews_metro_median": Dataset(
         id="oews_metro_median",
