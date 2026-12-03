@@ -42,8 +42,18 @@ def other_topic(topic: str | None, failed: list[str]) -> str:
         "Prefer a plain comparison between two dates in one dataset, with few moving parts."
 
 
-def safe_topic(data: dict) -> str:
-    """Attempt 4: a simple topic on the dataset with the fewest missing months (none when one is complete)."""
+def safe_topic(data: dict, today: dt.date | None = None) -> str:
+    """Attempt 4: a plain question from OPS/config/safe_topics.json whose datasets are all on hand and have no missing
+    month (the day picks among them). With none eligible: the dataset with the fewest missing months, a generic ask."""
+    try:
+        listed = json.loads((config.OPS / "config" / "safe_topics.json").read_text())["topics"]
+    except (OSError, ValueError, KeyError):
+        listed = []
+    ok = [t for t in listed if t.get("datasets") and all(d in data and not planner.missing_months(data[d][0]) for d in t["datasets"])]
+    if ok:
+        t = ok[(today or dt.date.today()).toordinal() % len(ok)]
+        return (f"Safe mode: {t['question']} Use only {', '.join(t['datasets'])}. Compare two dates, each a data point. "
+                "No claims about streaks, continuity or 'every month', one plain conclusion.")
     ds = min(data, key=lambda k: (len(planner.missing_months(data[k][0])), k))
     return (f"Safe mode: use only the dataset {ds}. One comparison between two dates, stated once and computed by data points. "
             "No claims about streaks, continuity or 'every month', no ranking of many years, one plain conclusion.")

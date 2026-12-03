@@ -1,0 +1,30 @@
+{
+ "_comment": "Attempt 4 of a day's production (after review failures): plain two-date questions. A question is used only when all its datasets have no missing month.",
+ "topics": [
+  {
+   "question": "How much more or less does a new car cost than five years ago?",
+   "datasets": [
+    "cpi_new_vehicles"
+   ]
+  },
+  {
+   "question": "What did a kilowatt-hour of electricity cost five years ago and now?",
+   "datasets": [
+    "avg_price_electricity"
+   ]
+  },
+  {
+   "question": "Did clothing prices rise faster or slower than prices overall over five years?",
+   "datasets": [
+    "cpi_apparel",
+    "cpi_u"
+   ]
+  },
+  {
+   "question": "What does $100 from five years ago buy today?",
+   "datasets": [
+    "cpi_u"
+   ]
+  }
+ ]
+}
