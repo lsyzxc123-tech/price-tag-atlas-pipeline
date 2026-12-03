@@ -207,7 +207,12 @@ def cmd_status(a) -> int:
 def cmd_run_daily(a) -> int:
     from .agents import daily
     con = db.connect()
+    if a.once_a_day and not daily.claim_production_day(con):
+        print(f"today's production already started ({db.get_setting(con, daily.PRODUCTION_DAY)}); nothing to do")
+        return 0
     outs = daily.run_day(con, topic=a.topic, workers=a.workers, fmt=a.format)
+    if a.standin:
+        outs[0]["standin"] = True
     print(json.dumps(outs, indent=1, ensure_ascii=False))
     print(f"telegram: {daily.notify(con, outs)}", file=sys.stderr)
     warn = next((o["budget_warning"] for o in reversed(outs) if o.get("budget_warning")), None)
@@ -339,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("run-daily", help="metrics -> plan -> render -> review -> schedule upload")
     s.add_argument("--topic"); s.add_argument("--workers", type=int, default=4)
     s.add_argument("--format", choices=["short", "long"], help="test runs only: make this format whatever the weekday")
+    s.add_argument("--once-a-day", action="store_true", help="skip when today's production already started")
+    s.add_argument("--standin", action="store_true", help="this run stands in for a scheduled production that did not start")
     s.set_defaults(fn=cmd_run_daily)
     s = sub.add_parser("notify", help="send a test message to the owner's Telegram")
     s.add_argument("text", nargs="?", default="Price Tag Atlas 알림 연결 확인"); s.set_defaults(fn=cmd_notify)

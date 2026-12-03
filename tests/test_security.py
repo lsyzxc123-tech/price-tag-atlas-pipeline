@@ -185,3 +185,11 @@ def test_a_manual_run_publishes_only_behind_the_owner_switch():
     assert '[ "$APP_ENV" = "prod" ] ||' in guard and "exit 2" in guard
     for other in ("TOPIC", "FORMAT", "REDESCRIBE", "RELEASE", "RETIRE", "CHAPTERS", "CONFIRM", "METRIC", "REDO"):
         assert f"${other}" in guard
+
+
+def test_stand_in_schedule_publishes_only_behind_the_owner_switch():
+    """The 06:50 stand-in may reach prod like the 06:17 schedule: only while PTA_AUTORUN is on, and once a day."""
+    text = (ROOT / ".github/workflows/daily.yml").read_text()
+    job_if = next(l for l in text.splitlines() if l.strip().startswith("if: github.event_name == 'workflow_dispatch'"))
+    assert "(github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *') && vars.PTA_AUTORUN == 'true'" in job_if
+    assert 'args+=(--once-a-day)' in text and '[ "$SCHEDULE" = "50 21 * * *" ] && args+=(--standin)' in text

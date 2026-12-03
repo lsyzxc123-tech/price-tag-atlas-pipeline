@@ -188,6 +188,27 @@ def run_day(con: sqlite3.Connection, max_videos: int = 2, **kw) -> list[dict]:
     return outs
 
 
+PRODUCTION_DAY = "production_day"
+
+
+def claim_production_day(con: sqlite3.Connection, now: dt.datetime | None = None, tz: str | None = None) -> str | None:
+    """The day's production runs once. Returns the local date it claims, or None when a production already started today.
+
+    The 06:17 KST schedule, the 06:50 KST stand-in and a manual production=yes run all pass through here. They share
+    one concurrency group, so they never run at the same time; a schedule that GitHub starts late finds the day taken.
+    """
+    now = now or dt.datetime.now(dt.timezone.utc)
+    tz = tz or "Asia/Seoul"
+    today = now.astimezone(publisher.ZoneInfo(tz)).date().isoformat()
+    if db.get_setting(con, PRODUCTION_DAY) == today:
+        return None
+    db.set_setting(con, PRODUCTION_DAY, today)
+    return today
+
+
+STANDIN_LINE = "예약 제작(06:17)이 시작되지 않아 06:50 대체 실행이 오늘 제작을 돌렸다. GitHub 예약 실행이 빠진 날이다"
+
+
 def reminder_lines(today: dt.date | None = None) -> list[str]:
     """Dated things only the owner can do, such as renewing a token before it expires: OPS/config/reminders.json,
     a list of {"date": "YYYY-MM-DD", "text": ..., "days_before": 7}. Said every day from `days_before` days ahead
@@ -208,7 +229,7 @@ def reminder_lines(today: dt.date | None = None) -> list[str]:
 
 def message(outs: list[dict], tz: str = "Asia/Seoul", today: dt.date | None = None) -> str:
     """The owner's summary of one day's runs: what was scheduled, why a run stopped, and the cost warning."""
-    lines = []
+    lines = [STANDIN_LINE] if outs and outs[0].get("standin") else []
     for o in outs:
         vid = o.get("video_id") or "영상 없음"
         if o["result"] == "OK":
