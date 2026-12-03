@@ -10,6 +10,7 @@ UTC = dt.timezone.utc
 def test_production_day_is_claimed_once_per_local_day(con):
     morning = dt.datetime(2026, 12, 3, 21, 17, tzinfo=UTC)  # 12-04 06:17 KST
     assert daily.claim_production_day(con, morning) == "2026-12-04"
+    _uploaded(con, morning + dt.timedelta(minutes=20))  # the 06:17 production uploaded its video
     assert daily.claim_production_day(con, morning + dt.timedelta(minutes=33)) is None  # the 06:50 stand-in
     assert daily.claim_production_day(con, morning + dt.timedelta(hours=2)) is None  # a schedule GitHub started late
     assert daily.claim_production_day(con, morning + dt.timedelta(days=1)) == "2026-12-05"
@@ -17,6 +18,7 @@ def test_production_day_is_claimed_once_per_local_day(con):
 
 def test_run_daily_once_a_day_skips_without_calling_anything(con, monkeypatch, capsys):
     daily.claim_production_day(con)
+    _uploaded(con, dt.datetime.now(UTC))
     monkeypatch.setattr(daily, "run_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not run")))
     monkeypatch.setattr(daily, "notify", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not notify")))
     assert cli.main(["run-daily", "--once-a-day", "--standin"]) == 0
@@ -50,18 +52,31 @@ def _run(monkeypatch, outs, calls):
     return cli.main(["run-daily", "--once-a-day"])
 
 
-def test_a_day_with_no_video_made_gets_exactly_one_more_try(con, monkeypatch):
+def _uploaded(con, now):
+    con.execute("INSERT INTO publications(upload_key, video_id, platform, status, created_at) VALUES('k','s1','youtube','SCHEDULED',?)",
+                (now.strftime("%Y-%m-%d %H:%M:%S"),))
+    con.commit()
+
+
+def test_a_day_without_an_uploaded_video_stays_open(con, monkeypatch):
+    calls = []
+    for _ in range(3):
+        _run(monkeypatch, [HELD_REVIEW], calls)  # a rendered video that failed its review does not close the day
+    assert len(calls) == 3
+
+
+def test_an_uploaded_video_closes_the_day(con, monkeypatch):
     calls = []
     _run(monkeypatch, [HELD_PLAN], calls)
-    _run(monkeypatch, [HELD_PLAN], calls)  # the retry runs and fails the same way
-    _run(monkeypatch, [HELD_PLAN], calls)  # no third run
-    assert len(calls) == 2
+    _uploaded(con, dt.datetime.now(UTC))
+    _run(monkeypatch, [HELD_PLAN], calls)
+    assert len(calls) == 1
 
 
-def test_a_rendered_or_uploaded_video_closes_the_day(con, monkeypatch):
-    for outs in ([HELD_REVIEW], [{"result": "OK", "env": "prod", "steps": []}]):
-        con.execute("DELETE FROM settings"); con.commit()
-        calls = []
-        _run(monkeypatch, outs, calls)
-        _run(monkeypatch, outs, calls)
-        assert len(calls) == 1
+def test_failed_attempt_cap_closes_the_day(con, monkeypatch):
+    calls = []
+    _run(monkeypatch, [HELD_PLAN], calls)
+    for _ in range(daily.MAX_FAILS_PER_DAY):
+        daily.bump_fails(con, dt.datetime.now(UTC).astimezone(daily.publisher.ZoneInfo("Asia/Seoul")).date().isoformat())
+    _run(monkeypatch, [HELD_PLAN], calls)
+    assert len(calls) == 1
