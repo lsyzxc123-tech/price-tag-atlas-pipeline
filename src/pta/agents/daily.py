@@ -118,6 +118,9 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         variant = analyst.next_variant(con, fmt)
         length = analyst.next_length_variant(con, fmt)
         title_bar = analyst.next_title_variant(con, fmt) == "T"
+        slot, trend, topic, fallback = analyst.topic_slot(con, fmt, topic, data)
+        if fallback:
+            step("topic_slot", fallback=fallback)
         try:
             path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, length=length, title_bar=title_bar, env=env)
         except planner.PlanRejected as e:
@@ -130,9 +133,11 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         return stop(f"plan rejected after {planner.MAX_REVISIONS} revisions: {e}")
     except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
         return stop(f"planner: {e}")
+    analyst.mark_topic_slot(path, slot, trend)
     vid = json.loads(path.read_text())["video_id"]
     out["video_id"] = vid
-    step("plan", file=path.name, style_variant=variant, length_variant=length, title_variant="T" if title_bar else "N")
+    step("plan", file=path.name, style_variant=variant, length_variant=length, title_variant="T" if title_bar else "N",
+         **({"topic_slot": slot, "trend_id": trend["id"] if trend else None} if slot else {}))
 
     # Owner, 2026-12-02: what the review finds goes back to the writer once and the video is made again; a second
     # failure stops the run. The API budget caps apply to the rewrite like to any other call.

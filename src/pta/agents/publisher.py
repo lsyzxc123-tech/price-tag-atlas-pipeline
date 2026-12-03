@@ -183,6 +183,9 @@ def publish(video_id: str, con: sqlite3.Connection, *, uploader=None, now: dt.da
                         (g["plan"].get("style_variant", "A"), slot,
                          g["plan"].get("length_variant", "S") if g["format"] == "long" else None,
                          ("T" if g["plan"].get("title_bar") else "N") if g["format"] == "short" else None, key))
+            if g["format"] == "long" and g["plan"].get("topic_slot") in ("T", "B"):
+                con.execute("UPDATE publications SET topic_slot=?, trend_id=? WHERE upload_key=?",
+                            (g["plan"]["topic_slot"], g["plan"].get("trend_id"), key))
             con.commit()
             budget.record(con, "youtube", 0.0, units=youtube.INSERT_QUOTA_UNITS, video_id=video_id, note="videos.insert quota units")
         res = uploader.resume_upload(session, video)

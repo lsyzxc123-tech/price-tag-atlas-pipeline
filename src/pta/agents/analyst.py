@@ -102,6 +102,65 @@ def next_length_variant(con: sqlite3.Connection, fmt: str) -> str:
     return "SSLL"[n % 4]
 
 
+TREND_TOPICS_PATH = config.OPS / "config" / "trend_topics.json"
+
+
+def next_topic_slot(con: sqlite3.Connection, fmt: str) -> str | None:
+    """T, B, B, T over uploaded long-form videos while exp008 has no result: 'T' makes the video on a rising topic from
+    OPS/config/trend_topics.json, 'B' leaves the choice to the planner as before. This order crosses the alternating
+    thumbnail of exp002 and the S, S, L, L lengths of exp005 (four videos cover every pair once). Not registered or
+    shorts: None. Afterwards T or B for every long-form video by the result's first letter."""
+    if fmt != "long":
+        return None
+    r = con.execute("SELECT result FROM experiments WHERE id='exp008-long-topic-slot'").fetchone()
+    if r is None:
+        return None
+    if r["result"]:
+        return "T" if r["result"].startswith("T") else "B"
+    n = con.execute("SELECT COUNT(*) FROM publications WHERE format='long' AND topic_slot IS NOT NULL "
+                    "AND status IN ('SCHEDULED','PRIVATE','PUBLIC')").fetchone()[0]
+    return "TBBT"[n % 4]
+
+
+def next_trend_topic(con: sqlite3.Connection, data: dict, path=None) -> dict | None:
+    """The first rising topic, in file order, that has not been uploaded yet and whose datasets are all on hand today.
+    None when the file is missing or nothing fits: the video is then made as before and not counted in exp008."""
+    path = path or TREND_TOPICS_PATH
+    try:
+        topics = json.loads(path.read_text()).get("topics", [])
+    except FileNotFoundError:
+        return None
+    used = {r[0] for r in con.execute("SELECT trend_id FROM publications WHERE trend_id IS NOT NULL "
+                                      "AND status IN ('SCHEDULED','PRIVATE','PUBLIC')")}
+    for t in topics:
+        if t.get("id") and t.get("topic") and t["id"] not in used and set(t.get("datasets", [])) <= set(data):
+            return t
+    return None
+
+
+def topic_slot(con: sqlite3.Connection, fmt: str, topic: str | None, data: dict) -> tuple:
+    """(slot, trend, topic for the planner, fallback note) for today's video. A topic given by hand is used as it is
+    and not counted; a T turn with no usable rising topic is made as before and not counted either."""
+    slot = next_topic_slot(con, fmt) if topic is None else None
+    trend = next_trend_topic(con, data) if slot == "T" else None
+    if slot == "T" and trend is None:
+        return None, None, topic, "no rising topic with its data on hand; made as before and not counted"
+    if trend:
+        topic = f"{trend['topic']} Build it on these datasets: {', '.join(trend['datasets'])}."
+    return slot, trend, topic, None
+
+
+def mark_topic_slot(path, slot: str | None, trend: dict | None) -> None:
+    """exp008: written by code into the accepted plan, so the model can never set it."""
+    if not slot:
+        return
+    p = json.loads(path.read_text())
+    p["topic_slot"] = slot
+    if trend:
+        p["trend_id"] = trend["id"]
+    path.write_text(json.dumps(p, indent=2, ensure_ascii=False) + "\n")
+
+
 LATE_AFTER_S = 15 * 60  # a scheduled video still not public this long after its publish time is reported
 
 

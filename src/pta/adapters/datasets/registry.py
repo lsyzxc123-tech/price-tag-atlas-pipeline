@@ -208,6 +208,28 @@ DATASETS: dict[str, Dataset] = {
         extend_history=True,
         caveats="2025-10 was not collected (federal shutdown); compute year-over-year by date, never by row offset.",
     ),
+    "cpi_electricity": Dataset(
+        id="cpi_electricity",
+        title="CPI-U, U.S. city average, electricity, NSA (CUUR0000SEHF01, 1982-84=100)",
+        publisher="U.S. Bureau of Labor Statistics",
+        landing_url="https://www.bls.gov/cpi/",
+        license="U.S. Government work, public domain",
+        sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SEHF01?startyear=2017&endyear=2026",
+                        parse_bls_api, "BLS Public API v2 (10-year window without a key)"),),
+        caveats="An index of the price of residential electricity, not a bill: it does not count how much power a home uses. "
+                "2025-10 was not collected (federal shutdown); compute year-over-year by date, never by row offset.",
+    ),
+    "avg_price_electricity": Dataset(
+        id="avg_price_electricity",
+        title="Average price, electricity per kWh, U.S. city average (APU000072610), U.S. dollars",
+        publisher="U.S. Bureau of Labor Statistics",
+        landing_url="https://www.bls.gov/cpi/factsheets/average-prices.htm",
+        license="U.S. Government work, public domain",
+        sources=(Source("https://api.bls.gov/publicAPI/v2/timeseries/data/APU000072610?startyear=2017&endyear=2026",
+                        parse_bls_api, "BLS Public API v2 (10-year window without a key)"),),
+        caveats="Average price per kilowatt-hour paid by urban households, including fees and taxes; a national average, "
+                "not a state or utility rate. 2025-10 was not collected (federal shutdown).",
+    ),
     "oews_metro_median": Dataset(
         id="oews_metro_median",
         title="Occupational Employment and Wage Statistics, annual median wage by occupation and metropolitan area",

@@ -152,3 +152,15 @@ def test_acs_rent_sends_key_without_storing_it(env, con, monkeypatch):
 
 def test_http_errors_mask_api_keys():
     assert http._safe("https://x/data?get=A&key=abc123 failed") == "https://x/data?get=A&key=*** failed"
+
+
+def test_electricity_datasets_come_from_the_bls_api():
+    from pta.adapters.datasets import registry
+    raw = json.dumps({"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"data": [
+        {"year": "2026", "period": "M10", "value": "0.190"}, {"year": "2026", "period": "M13", "value": "0.18"},
+        {"year": "2025", "period": "M10", "value": "-"}]}]}}).encode()
+    for ds, series in (("cpi_electricity", "CUUR0000SEHF01"), ("avg_price_electricity", "APU000072610")):
+        d = registry.DATASETS[ds]
+        assert d.sources[0].url.startswith("https://api.bls.gov/publicAPI/v2/timeseries/data/" + series + "?")
+        assert d.publisher == "U.S. Bureau of Labor Statistics" and "shutdown" in d.caveats
+        assert d.sources[0].parse(raw) == {"2026-10": 0.19}  # annual average and missing month left out
