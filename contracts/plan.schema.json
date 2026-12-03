@@ -243,6 +243,17 @@
       ],
       "description": "Motion variant for style experiments. Set by code, not by the Planner. Shorts only."
     },
+    "topic_slot": {
+      "enum": [
+        "T",
+        "B"
+      ],
+      "description": "exp008: T when the daily run gave this long-form video a rising topic, B when the planner chose. Set by code."
+    },
+    "trend_id": {
+      "type": "string",
+      "description": "exp008: id of the rising topic (OPS/config/trend_topics.json) a T video was made on. Set by code."
+    },
     "title_bar": {
       "type": "boolean",
       "description": "Fixed title band at the top of a short, showing titles[0] for the whole video. Set by code, not by the Planner. Shorts only."

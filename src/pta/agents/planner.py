@@ -340,6 +340,8 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
             plan.pop("packaging", None)
             plan.pop("length_variant", None)
             plan.pop("title_bar", None)
+            plan.pop("topic_slot", None)  # exp008: set by the daily run, never by the model
+            plan.pop("trend_id", None)
             if long_cut:
                 plan["length_variant"] = "L"
             if pk:
@@ -375,7 +377,7 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
     raise PlanRejected(found)
 
 
-LOCKED = ("packaging", "thumbnail", "style_variant", "length_variant", "title_bar", "occupation", "region")
+LOCKED = ("packaging", "thumbnail", "style_variant", "length_variant", "title_bar", "topic_slot", "trend_id", "occupation", "region")
 
 
 def revise(con: sqlite3.Connection, plan_path: str | Path, issues: list[str], *, client=None, data: dict | None = None,

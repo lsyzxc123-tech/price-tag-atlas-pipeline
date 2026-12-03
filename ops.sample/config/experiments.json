@@ -1,66 +1,75 @@
 [
- {
-  "id": "exp001-short-style",
-  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
-  "variable": "style_variant",
-  "metric": "averageViewPercentage at 7 days",
-  "sample_min": 12,
-  "window_days": 28,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
- },
- {
-  "id": "exp002-long-thumbnail",
-  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
-  "variable": "thumb_variant",
-  "metric": "Impressions click-through rate at 7 days",
-  "sample_min": 8,
-  "window_days": 56,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
- },
- {
-  "id": "exp003-fixed-series",
-  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
-  "variable": "series",
-  "metric": "Engaged views at 7 days (`engagedViews`)",
-  "sample_min": 16,
-  "window_days": 56,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
- },
- {
-  "id": "exp004-publish-time",
-  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
-  "variable": "publish_slot",
-  "metric": "Engaged views at 7 days (`engagedViews`)",
-  "sample_min": 24,
-  "window_days": 56,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
- },
- {
-  "id": "exp005-long-length",
-  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
-  "variable": "length_variant",
-  "metric": "averageViewDuration in seconds at 7 days",
-  "sample_min": 8,
-  "window_days": 84,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
- },
- {
-  "id": "exp006-short-word-highlight",
-  "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
-  "variable": "caption_variant. Waits for exp001-short-style",
-  "metric": "averageViewPercentage at 7 days",
-  "sample_min": 8,
-  "window_days": 28,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control.",
-  "after": "exp001-short-style"
- },
- {
-  "id": "exp007-short-title-bar",
-  "hypothesis": "Sample definition: variant T does better than variant N on the metric below.",
-  "variable": "title_variant",
-  "metric": "averageViewPercentage at 7 days",
-  "sample_min": 12,
-  "window_days": 28,
-  "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
- }
+  {
+    "id": "exp001-short-style",
+    "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+    "variable": "style_variant",
+    "metric": "averageViewPercentage at 7 days",
+    "sample_min": 12,
+    "window_days": 28,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+  },
+  {
+    "id": "exp002-long-thumbnail",
+    "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+    "variable": "thumb_variant",
+    "metric": "Impressions click-through rate at 7 days",
+    "sample_min": 8,
+    "window_days": 56,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+  },
+  {
+    "id": "exp003-fixed-series",
+    "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+    "variable": "series",
+    "metric": "Engaged views at 7 days (`engagedViews`)",
+    "sample_min": 16,
+    "window_days": 56,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+  },
+  {
+    "id": "exp004-publish-time",
+    "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+    "variable": "publish_slot",
+    "metric": "Engaged views at 7 days (`engagedViews`)",
+    "sample_min": 24,
+    "window_days": 56,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+  },
+  {
+    "id": "exp005-long-length",
+    "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+    "variable": "length_variant",
+    "metric": "averageViewDuration in seconds at 7 days",
+    "sample_min": 8,
+    "window_days": 84,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+  },
+  {
+    "id": "exp006-short-word-highlight",
+    "hypothesis": "Sample definition: variant B does better than variant A on the metric below.",
+    "variable": "caption_variant. Waits for exp001-short-style",
+    "metric": "averageViewPercentage at 7 days",
+    "sample_min": 8,
+    "window_days": 28,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control.",
+    "after": "exp001-short-style"
+  },
+  {
+    "id": "exp007-short-title-bar",
+    "hypothesis": "Sample definition: variant T does better than variant N on the metric below.",
+    "variable": "title_variant",
+    "metric": "averageViewPercentage at 7 days",
+    "sample_min": 12,
+    "window_days": 28,
+    "stop_rule": "Sample: adopt the variant only if it leads by more than the spread within the control."
+  },
+  {
+    "id": "exp008-long-topic-slot",
+    "hypothesis": "Long-form videos made on a rising cost-of-living topic with freshly released public data (variant T) get more views in their first week than long-form videos whose topic the planner chooses (variant B).",
+    "variable": "topic_slot (T = the daily run gives the planner the first unused topic from OPS/config/trend_topics.json whose datasets are on hand; B = the planner chooses as before). Assigned by code in the order T, B, B, T so it crosses the alternating thumbnail of exp002 and the S, S, L, L lengths of exp005. A T turn with no usable topic is made as before and not counted.",
+    "metric": "Views at 7 days, median per variant; subscribers gained per 1,000 views and averageViewDuration at 7 days as second readings.",
+    "sample_min": 8,
+    "window_days": 84,
+    "stop_rule": "4 long-form videos per variant, each 7 days public. The same review applies to both. Adopt T only if its median is at least 1.3 times that of B and it also leads in both halves of the sample; otherwise keep B. Stop early on any policy warning."
+  }
 ]

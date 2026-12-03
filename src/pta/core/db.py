@@ -83,6 +83,8 @@ MIGRATIONS = [
     ("publications", "publish_slot", "TEXT"),  # exp004: local publish time this upload was assigned, e.g. '07:00'
     ("publications", "length_variant", "TEXT"),  # exp005: 'S' or 'L', long-form only
     ("publications", "title_variant", "TEXT"),  # exp007: 'N' (no title band) or 'T' (title band), shorts only
+    ("publications", "topic_slot", "TEXT"),  # exp008: 'T' (rising topic from OPS/config/trend_topics.json) or 'B', long-form only
+    ("publications", "trend_id", "TEXT"),  # exp008: id of the rising topic a T video was made on
     # what each earlier video was made of, for the repetition checks (reviewer.check_originality)
     ("scripts", "title", "TEXT"), ("scripts", "datasets", "TEXT"), ("scripts", "key_expr", "TEXT"),
     ("scripts", "timing", "TEXT"),  # rendered line starts and scene types, so a retention curve can be read line by line (learner)

@@ -309,3 +309,73 @@ def test_generate_marks_the_title_band_only_when_the_title_fits(con, cpi, sample
     long = {**p, "titles": [p["titles"][0] + " WHEN NOBODY WAS WATCHING IT, MONTH AFTER MONTH AFTER MONTH", p["titles"][1]]}
     plan = planner.generate(con, client=FakeClient([json.dumps(long)]), data={"cpi_u": (cpi, META)}, title_bar=True, save=False)
     assert "title_bar" not in plan  # too long for the band: made without it
+
+
+def _trend_file(tmp_path, topics):
+    p = tmp_path / "trend_topics.json"
+    p.write_text(json.dumps({"topics": topics}))
+    return p
+
+
+def test_topic_slot_experiment_crosses_thumbnail_and_length(con):
+    from pta.agents import analyst
+    assert analyst.next_topic_slot(con, "long") is None  # not registered: the planner chooses, nothing counted
+    analyst.register_experiments(con)
+    assert con.execute("SELECT sample_min FROM experiments WHERE id='exp008-long-topic-slot'").fetchone()[0] == 8
+    seen = []
+    for i in range(8):
+        thumb, length, slot = analyst.next_thumb_variant(con), analyst.next_length_variant(con, "long"), analyst.next_topic_slot(con, "long")
+        seen.append(thumb + length + slot)
+        con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format, thumb_variant, length_variant, topic_slot) "
+                    "VALUES(?,?,'fake','SCHEDULED','long',?,?,?)", (f"k{i}", f"l{i}", thumb, length, slot))
+    assert [s[2] for s in seen[:4]] == ["T", "B", "B", "T"] and seen[4:] == seen[:4]
+    t = sorted(s[:2] for s in seen[:4] if s[2] == "T")
+    b = sorted(s[:2] for s in seen[:4] if s[2] == "B")
+    assert {x[0] for x in t} == {"A", "B"} and {x[1] for x in t} == {"S", "L"}  # each slot sees both thumbnails and both lengths
+    assert {x[0] for x in b} == {"A", "B"} and {x[1] for x in b} == {"S", "L"}
+    assert analyst.next_topic_slot(con, "short") is None
+    con.execute("UPDATE experiments SET result='T adopted, 1.5 times' WHERE id='exp008-long-topic-slot'")
+    assert analyst.next_topic_slot(con, "long") == "T"
+    con.execute("UPDATE experiments SET result='no difference, keep B' WHERE id='exp008-long-topic-slot'")
+    assert analyst.next_topic_slot(con, "long") == "B"
+
+
+def test_rising_topic_is_picked_once_and_only_with_its_data(con, tmp_path):
+    from pta.agents import analyst
+    path = _trend_file(tmp_path, [
+        {"id": "t1", "topic": "first", "datasets": ["cpi_electricity", "oews_metro_median"]},
+        {"id": "t2", "topic": "second", "datasets": ["cpi_u"]},
+    ])
+    data = {"cpi_u": None}
+    assert analyst.next_trend_topic(con, data, path)["id"] == "t2"  # t1's data is not on hand today
+    assert analyst.next_trend_topic(con, {**data, "cpi_electricity": None, "oews_metro_median": None}, path)["id"] == "t1"
+    con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format, topic_slot, trend_id) "
+                "VALUES('k','l1','fake','PUBLIC','long','T','t2')")
+    assert analyst.next_trend_topic(con, data, path) is None  # each rising topic is made once
+    assert analyst.next_trend_topic(con, data, tmp_path / "missing.json") is None
+
+
+def test_topic_slot_falls_back_and_marks_the_plan_by_code(con, tmp_path, monkeypatch):
+    from pta.agents import analyst
+    analyst.register_experiments(con)
+    monkeypatch.setattr(analyst, "TREND_TOPICS_PATH", _trend_file(tmp_path, [{"id": "t1", "topic": "Q?", "datasets": ["cpi_u"]}]))
+    slot, trend, topic, note = analyst.topic_slot(con, "long", None, {"cpi_u": None})
+    assert slot == "T" and trend["id"] == "t1" and topic.startswith("Q?") and "cpi_u" in topic and note is None
+    assert analyst.topic_slot(con, "long", "by hand", {"cpi_u": None}) == (None, None, "by hand", None)
+    assert analyst.topic_slot(con, "short", None, {"cpi_u": None})[0] is None
+    slot, trend, topic, note = analyst.topic_slot(con, "long", None, {})  # no data for any rising topic
+    assert (slot, trend, topic) == (None, None, None) and "not counted" in note
+    plan = tmp_path / "p.json"
+    plan.write_text(json.dumps({"video_id": "l1"}))
+    analyst.mark_topic_slot(plan, "T", {"id": "t1"})
+    assert json.loads(plan.read_text()) == {"video_id": "l1", "topic_slot": "T", "trend_id": "t1"}
+    analyst.mark_topic_slot(plan, None, None)
+    assert json.loads(plan.read_text())["trend_id"] == "t1"
+
+
+def test_model_cannot_set_the_topic_slot(con, cpi, sample_plan, plans_dir, monkeypatch):
+    monkeypatch.setattr(planner, "PACKAGING", False)
+    monkeypatch.setattr(planner, "problems", lambda plan, con, data: ([], plan))
+    p = {**new_plan(sample_plan), "format": "long", "topic_slot": "T", "trend_id": "made-up"}
+    plan = json.loads(planner.generate(con, fmt="long", client=FakeClient([json.dumps(p)]), data={"cpi_u": (cpi, META)}).read_text())
+    assert "topic_slot" not in plan and "trend_id" not in plan
