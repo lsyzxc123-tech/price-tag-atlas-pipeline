@@ -19,6 +19,69 @@ from . import analyst, benchmark, learner, planner, producer, publisher, reviewe
 log = get_logger("daily")
 
 
+MAX_ATTEMPTS = 4  # plans made per run: as chosen, fresh on the same topic, another question, a safe topic
+MAX_FAILS_PER_DAY = 6  # failed attempts per local day over all runs
+ATTEMPT_KINDS = ("plan", "fresh", "other", "safe")
+FAILS = "review_fails"
+
+
+def fails_today(con: sqlite3.Connection, day: str) -> int:
+    d, _, n = str(db.get_setting(con, FAILS) or "").partition(":")
+    return int(n) if d == day and n.isdigit() else 0
+
+
+def bump_fails(con: sqlite3.Connection, day: str) -> None:
+    db.set_setting(con, FAILS, f"{day}:{fails_today(con, day) + 1}")
+
+
+def other_topic(topic: str | None, failed: list[str]) -> str:
+    """Attempt 3: another question than the one that kept failing. The findings are only the check names."""
+    names = sorted({f.split(":", 1)[0] for f in failed if f})
+    head = f"Choose a different question from the earlier attempt{' (' + topic[:120] + ')' if topic else ''}. "
+    return head + ("The earlier plans were turned back at: " + ", ".join(names[:6]) + ". " if names else "") + \
+        "Prefer a plain comparison between two dates in one dataset, with few moving parts."
+
+
+def safe_topic(data: dict) -> str:
+    """Attempt 4: a simple topic on the dataset with the fewest missing months (none when one is complete)."""
+    ds = min(data, key=lambda k: (len(planner.missing_months(data[k][0])), k))
+    return (f"Safe mode: use only the dataset {ds}. One comparison between two dates, stated once and computed by data points. "
+            "No claims about streaks, continuity or 'every month', no ranking of many years, one plain conclusion.")
+
+
+def review_loop(con, path, vid, step, *, env, client, tts, workers, data):
+    """Render and review a plan; a failed review goes back to the writer once. Returns (passed, last verdict, findings)."""
+    revised = False
+    while True:
+        prep = producer.prepare(path, con, tts=tts)
+        bad = reviewer.preflight(prep)
+        if bad:
+            verdict = "REVISE"
+            step("review", verdict=verdict, issues=bad, preflight=True)
+        else:
+            m = producer.produce(path, con, tts=tts, workers=workers, prepared=prep)
+            step("produce", duration=m["duration"], version=m["version"])
+            r = reviewer.review(vid, con, env=env, client=client)
+            verdict = r["verdict"]
+            bad = [f"{c['name']}: {c['evidence']}" for c in r["checks"] if c["result"] in ("FAIL", "WARN")]
+            step("review", verdict=verdict, issues=bad)
+            if verdict == "PASS":
+                return True, verdict, []
+        con.execute("INSERT INTO lessons(video_id, kind, text) VALUES(?,?,?)", (vid, "review_fail", "; ".join(bad)[:500]))
+        con.commit()
+        if revised:
+            return False, verdict, bad
+        try:
+            path = planner.revise(con, path, bad, client=client, data=data, env=env)
+        except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001
+            step("revise", error=f"{type(e).__name__}: {str(e)[:160]}")
+            return False, verdict, bad
+        step("revise", findings=len(bad))
+        revised = True
+
+
 def pick_format(con: sqlite3.Connection, policy: dict, now: dt.datetime, only: str | None = None) -> str | None:
     """First format with room left today and this week. Long-form only on its weekday, when one is set.
     `only`: consider just this format whatever the weekday (test runs); the limits still apply."""
@@ -129,55 +192,61 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         slot, trend, topic, fallback = analyst.topic_slot(con, fmt, topic, data)
         if fallback:
             step("topic_slot", fallback=fallback)
-        try:
-            path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, length=length, title_bar=title_bar, env=env)
-        except planner.PlanRejected as e:
-            if length != "L":
-                raise
-            step("plan_long_cut_rejected", error=str(e)[:200])  # exp005: fall back to the usual length, not counted as L
-            length = "S"
-            path = planner.generate(con, fmt=fmt, topic=topic, client=client, data=data, variant=variant, title_bar=title_bar, env=env)
-    except planner.PlanRejected as e:
-        return stop(f"plan rejected after {planner.MAX_REVISIONS} revisions: {e}")
     except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
         return stop(f"planner: {e}")
-    analyst.mark_topic_slot(path, slot, trend)
-    vid = json.loads(path.read_text())["video_id"]
-    out["video_id"] = vid
-    step("plan", file=path.name, style_variant=variant, length_variant=length, title_variant="T" if title_bar else "N",
-         **({"topic_slot": slot, "trend_id": trend["id"] if trend else None} if slot else {}))
 
-    # Owner, 2026-12-02: what the review finds goes back to the writer once and the video is made again; a second
-    # failure stops the run. The API budget caps apply to the rewrite like to any other call.
-    # The checks that need no picture run on the voice and the timeline first (preflight). A long video's frames
-    # take about half an hour of runner time, and half of the first failures were visible before a frame was drawn.
-    revised = False
+    # Owner, 2026-12-04: a video that fails the review is made again, never uploaded as it is and never skipped. The day
+    # has up to MAX_ATTEMPTS attempts: 1 the plan as chosen (+1 rewrite from the findings), 2 a fresh plan on the same
+    # topic, 3 another question, 4 a safe topic picked by code from a dataset with no missing month. The review itself
+    # is never loosened; the Claude API caps (per video, per day, per month) stop the loop like any other call.
+    day = now.astimezone(publisher.ZoneInfo(policy["timezone"])).date().isoformat()
+    failed_before = fails_today(con, day)
+    failed: list[str] = []
+    attempts = 0
+    verdict = None
+    path = None
     while True:
-        prep = producer.prepare(path, con, tts=tts)
-        bad = reviewer.preflight(prep)
-        if bad:
-            verdict = "REVISE"
-            step("review", verdict=verdict, issues=bad, preflight=True)
-        else:
-            m = producer.produce(path, con, tts=tts, workers=workers, prepared=prep)
-            step("produce", duration=m["duration"], version=m["version"])
-            r = reviewer.review(vid, con, env=env, client=client)
-            verdict = r["verdict"]
-            bad = [f"{c['name']}: {c['evidence']}" for c in r["checks"] if c["result"] in ("FAIL", "WARN")]
-            step("review", verdict=verdict, issues=bad)
-            if verdict == "PASS":
-                break
-        con.execute("INSERT INTO lessons(video_id, kind, text) VALUES(?,?,?)", (vid, "review_fail", "; ".join(bad)[:500]))
-        con.commit()
-        if revised:
-            return stop(f"review verdict {verdict}")
+        attempts += 1
+        out["attempts"] = attempts
+        kind = ATTEMPT_KINDS[min(attempts, len(ATTEMPT_KINDS)) - 1]
+        if attempts > 1:
+            step("remake", attempt=attempts, kind=kind)
+        use_topic = {"plan": topic, "fresh": topic, "other": other_topic(topic, failed), "safe": safe_topic(data)}[kind]
         try:
-            path = planner.revise(con, path, bad, client=client, data=data, env=env)
-        except Exception as e:  # noqa: BLE001
-            step("revise", error=f"{type(e).__name__}: {str(e)[:160]}")
-            return stop(f"review verdict {verdict}")
-        step("revise", findings=len(bad))
-        revised = True
+            try:
+                path = planner.generate(con, fmt=fmt, topic=use_topic, client=client, data=data, variant=variant,
+                                        length=length if attempts == 1 else None, title_bar=title_bar, env=env)
+            except planner.PlanRejected as e:
+                if length != "L" or attempts > 1:
+                    raise
+                step("plan_long_cut_rejected", error=str(e)[:200])  # exp005: fall back to the usual length, not counted as L
+                length = "S"
+                path = planner.generate(con, fmt=fmt, topic=use_topic, client=client, data=data, variant=variant, title_bar=title_bar, env=env)
+        except planner.PlanRejected as e:
+            verdict = None
+            failed.append(f"plan rejected: {str(e)[:160]}")
+            reason = f"plan rejected after {planner.MAX_REVISIONS} revisions: {e}"
+        except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
+            return stop(f"planner: {e}")
+        else:
+            if attempts <= 2:
+                analyst.mark_topic_slot(path, slot, trend)
+            vid = json.loads(path.read_text())["video_id"]
+            out["video_id"] = vid
+            step("plan", file=path.name, style_variant=variant, length_variant=length if attempts == 1 else None,
+                 title_variant="T" if title_bar else "N",
+                 **({"topic_slot": slot, "trend_id": trend["id"] if trend else None} if slot and attempts <= 2 else {}))
+            try:
+                ok, verdict, bad = review_loop(con, path, vid, step, env=env, client=client, tts=tts, workers=workers, data=data)
+            except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
+                return stop(f"planner: {e}")
+            if ok:
+                break
+            failed.append("; ".join(bad)[:200])
+            reason = f"review verdict {verdict}"
+        bump_fails(con, day)
+        if attempts >= MAX_ATTEMPTS or failed_before + attempts >= MAX_FAILS_PER_DAY:
+            return stop(reason)
 
     try:
         p = publisher.publish(vid, con, uploader=uploader, now=now, env=env, policy=policy)
@@ -309,7 +378,8 @@ def stop_line(o: dict) -> str:
         names = list(dict.fromkeys(i.split(":", 1)[0].strip() for i in rv.get("issues", [])))
         what = ", ".join(CHECK_KO.get(n, n) for n in names[:4]) + (f" 외 {len(names) - 4}건" if len(names) > 4 else "")
         fix = next((s for s in o.get("steps", []) if s.get("step") == "revise"), None)
-        tried = ("자동 수정 1회 후에도 걸림" if fix and not fix.get("error") else
+        tried = (f"자동 재제작 {o['attempts']}회 후에도 걸림(대본 수정·새 대본·다른 주제·안전 주제 순)" if o.get("attempts", 1) > 1 else
+                 "자동 수정 1회 후에도 걸림" if fix and not fix.get("error") else
                  "자동 수정을 못 함(대본 재작성 실패)" if fix else "자동 수정 없음")
         return f"정지: {vid}. 검수에서 걸림({what or '사유는 실행 기록 참조'}). {tried}. {NEXT_RUN}"
     if reason.startswith("plan rejected"):

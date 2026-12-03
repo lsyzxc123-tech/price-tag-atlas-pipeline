@@ -30,6 +30,7 @@ def test_preflight_names_the_same_checks_as_the_review(con, env):
 @pytest.fixture()
 def flow(con, env, monkeypatch, tmp_path):
     """daily.run with the writer, the renderer and the reviewer replaced by counters."""
+    monkeypatch.setattr(daily, "MAX_ATTEMPTS", 1)  # the remake loop has its own tests (test_remake.py)
     calls = {"prepare": 0, "produce": 0, "review": 0, "revise": 0, "preflight": []}
     plan = tmp_path / "s900-test.json"
     plan.write_text(json.dumps({"video_id": "s900"}))
