@@ -219,6 +219,15 @@ def claim_production_day(con: sqlite3.Connection, now: dt.datetime | None = None
     return today
 
 
+def release_unmade_day(con: sqlite3.Connection, day: str, outs: list[dict]) -> bool:
+    """A production that stopped before any video was rendered (the plan failed its checks, no data) leaves the day
+    open for one more try: the next stand-in or manual production may run once. A rendered or uploaded video never does."""
+    if any(o["result"] == "OK" or any(s.get("step") == "produce" for s in o["steps"]) for o in outs):
+        return False
+    db.set_setting(con, PRODUCTION_DAY, f"{day}+retry")
+    return True
+
+
 STANDIN_LINE = "예약 제작(06:17)이 시작되지 않아 06:50 대체 실행이 오늘 제작을 돌렸다. GitHub 예약 실행이 빠진 날이다"
 
 

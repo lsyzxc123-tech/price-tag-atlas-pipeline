@@ -207,10 +207,14 @@ def cmd_status(a) -> int:
 def cmd_run_daily(a) -> int:
     from .agents import daily
     con = db.connect()
-    if a.once_a_day and not daily.claim_production_day(con):
+    retry = str(db.get_setting(con, daily.PRODUCTION_DAY) or "").endswith("+retry")
+    day = daily.claim_production_day(con) if a.once_a_day else None
+    if a.once_a_day and not day:
         print(f"today's production already started ({db.get_setting(con, daily.PRODUCTION_DAY)}); nothing to do")
         return 0
     outs = daily.run_day(con, topic=a.topic, workers=a.workers, fmt=a.format)
+    if day and not retry and daily.release_unmade_day(con, day, outs):
+        print(f"no video was made; {day} stays open for one more production run")
     if a.standin:
         outs[0]["standin"] = True
     print(json.dumps(outs, indent=1, ensure_ascii=False))

@@ -131,7 +131,7 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
             title, key, th = str(c["title"]).strip(), c["key"], c.get("thumbnail") or {}
             name, dec = str(key["name"]), int(key.get("decimals", 0))
             if not re.fullmatch(r"[a-z][a-z0-9_]{1,30}", name) or not 0 <= dec <= 3:
-                raise ValueError("bad key name or decimals")
+                raise ValueError(f"bad key name or decimals: {name[:40]!r} {dec}")
             value = calc.evaluate(str(key["expr"]), load)
             if not 8 <= len(title) <= 100 or title.isupper():
                 raise ValueError("title length or all caps")
