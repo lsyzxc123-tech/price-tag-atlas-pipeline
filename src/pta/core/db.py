@@ -68,6 +68,18 @@ CREATE TABLE IF NOT EXISTS remedies(
   started_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ACTIVE', result TEXT, closed_at TEXT);
 CREATE TABLE IF NOT EXISTS remedy_videos(
   remedy_id INTEGER NOT NULL, video_id TEXT NOT NULL, PRIMARY KEY(remedy_id, video_id));
+CREATE TABLE IF NOT EXISTS tracked_channels(
+  channel_id TEXT PRIMARY KEY, handle TEXT, title TEXT, source TEXT NOT NULL, published_at TEXT, country TEXT,
+  uploads TEXT, last_upload_at TEXT, added_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS channel_snaps(
+  channel_id TEXT NOT NULL, day TEXT NOT NULL, subs INTEGER, views INTEGER NOT NULL, videos INTEGER NOT NULL,
+  PRIMARY KEY(channel_id, day));
+CREATE TABLE IF NOT EXISTS tracked_videos(
+  video_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, title TEXT NOT NULL, published_at TEXT NOT NULL,
+  duration_s INTEGER NOT NULL DEFAULT 0, first_seen TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS video_snaps(
+  video_id TEXT NOT NULL, bucket INTEGER NOT NULL, age_hours INTEGER NOT NULL, views INTEGER NOT NULL,
+  likes INTEGER, comments INTEGER, collected_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(video_id, bucket));
 CREATE TABLE IF NOT EXISTS settings(
   key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
 """
@@ -86,6 +98,7 @@ MIGRATIONS = [
     ("publications", "topic_slot", "TEXT"),  # exp008: 'T' (rising topic from OPS/config/trend_topics.json) or 'B', long-form only
     ("publications", "trend_id", "TEXT"),  # exp008: id of the rising topic a T video was made on
     # what each earlier video was made of, for the repetition checks (reviewer.check_originality)
+    ("benchmarks", "channel_id", "TEXT"), ("benchmarks", "channel_published_at", "TEXT"), ("benchmarks", "channel_subs", "INTEGER"),
     ("scripts", "title", "TEXT"), ("scripts", "datasets", "TEXT"), ("scripts", "key_expr", "TEXT"),
     ("scripts", "timing", "TEXT"),  # rendered line starts and scene types, so a retention curve can be read line by line (learner)
     ("scripts", "conclusion", "TEXT"), ("scripts", "insight", "TEXT"), ("scripts", "scenes", "TEXT"), ("scripts", "music", "TEXT"),

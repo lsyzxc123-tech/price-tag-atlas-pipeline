@@ -254,6 +254,15 @@ def cmd_metrics(a) -> int:
     return 0
 
 
+def cmd_tracker(a) -> int:
+    from .agents import publisher, tracker
+    con = db.connect()
+    if not a.report_only:
+        print(json.dumps(tracker.run(con, publisher.make_uploader(config.APP_ENV), force=a.force), indent=1, ensure_ascii=False))
+    print(tracker.save_report(con))
+    return 0
+
+
 def cmd_benchmark(a) -> int:
     from .agents import benchmark, publisher
     con = db.connect()
@@ -350,6 +359,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("notify", help="send a test message to the owner's Telegram")
     s.add_argument("text", nargs="?", default="Price Tag Atlas 알림 연결 확인"); s.set_defaults(fn=cmd_notify)
     sub.add_parser("metrics", help="collect YouTube Analytics snapshots").set_defaults(fn=cmd_metrics)
+    s = sub.add_parser("tracker", help="competitor panel: daily public snapshots of channels and videos, then the report")
+    s.add_argument("--force", action="store_true"); s.add_argument("--report-only", action="store_true", help="no API calls")
+    s.set_defaults(fn=cmd_tracker)
     s = sub.add_parser("benchmark", help="weekly niche benchmark: titles, views and lengths of the most viewed videos (patterns only)")
     s.add_argument("--force", action="store_true", help="run even if the last run was under a week ago"); s.set_defaults(fn=cmd_benchmark)
     s = sub.add_parser("fails", help="which review checks turned videos back, counted; REPEAT marks a pattern")

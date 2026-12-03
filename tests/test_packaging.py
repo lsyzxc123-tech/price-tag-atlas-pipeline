@@ -279,10 +279,10 @@ def test_benchmark_collects_patterns_weekly_within_quota(con):
                                               "the style Some Channel uses"],
                           "opening_promises": ["a job tested against one city's rent"], "length_notes": [], "gaps": ["by state"]})
     r = benchmark.run(con, yt(s), NOW, client=FakeClient([summary]), cfg=CFG)
-    assert r == {"queries": 2, "videos": 2, "quota_units": 201, "summarized": True}
+    assert r == {"queries": 2, "videos": 2, "quota_units": 202, "summarized": True}  # 2 searches, videos.list, channels.list
     assert s.searches[0]["order"] == "viewCount" and s.searches[0]["type"] == "video" and s.searches[0]["publishedAfter"] == "2026-09-02T03:00:00Z"
     assert {x["video_id"] for x in con.execute("SELECT video_id FROM benchmarks")} == {"a1", "a2"}  # our own channel is left out
-    assert con.execute("SELECT SUM(units) FROM cost_ledger WHERE note LIKE '%benchmark%'").fetchone()[0] == 201
+    assert con.execute("SELECT SUM(units) FROM cost_ledger WHERE note LIKE '%benchmark%'").fetchone()[0] == 202
     ctx = benchmark.planner_context(con, NOW)
     assert "a round dollar amount set against time" in ctx and "by state" in ctx and "pct_titles_with_a_number=50" in ctx
     assert "buys less every single year" not in ctx and "Some Channel" not in ctx  # quoted title and channel name were dropped
