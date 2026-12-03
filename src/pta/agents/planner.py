@@ -61,12 +61,50 @@ def next_id(con: sqlite3.Connection, fmt: str) -> str:
     return f"{fmt[0]}{max(nums, default=0) + 1:03d}"
 
 
+MONTH_KEY = re.compile(r"(\d{4})-(\d{2})")
+# Wording that says a monthly series has no holes. A series with a missing month makes it untrue (12-04: "every month
+# since 2017" against CPI without 2025-10 was caught only by the editor, after two revisions).
+CONTINUITY = re.compile(r"\b(every|each)( single)? month\b|\bmonth after month\b|\bmonth by month\b|\bwithout (a|any) (gap|break)\b|"
+                        r"\b(unbroken|uninterrupted|nonstop|non-stop)\b", re.I)
+
+
+def missing_months(series: dict) -> list[str]:
+    """Months absent between the first and last 'YYYY-MM' key of a monthly series. Other series: none."""
+    months = sorted((int(m.group(1)), int(m.group(2))) for k in series if (m := MONTH_KEY.fullmatch(str(k))))
+    if len(months) < 2:
+        return []
+    have, out = set(months), []
+    y, mo = months[0]
+    while (y, mo) < months[-1]:
+        if (y, mo) not in have:
+            out.append(f"{y}-{mo:02d}")
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return out
+
+
+def continuity_problems(plan: dict, data: dict) -> list[str]:
+    """A line, title or description that claims an unbroken monthly record, when a dataset the plan uses has a hole."""
+    from . import producer
+    gaps = {ds: missing_months(data[ds][0]) for ds in producer.used_datasets(plan) if ds in data}
+    gaps = {ds: g for ds, g in gaps.items() if g}
+    if not gaps:
+        return []
+    where = [(f"line {line['id']}", f"{line['say']} {line.get('cap', '')}") for line in plan["script"]]
+    where += [("title", t) for t in plan["titles"]] + [("description", plan.get("description", ""))]
+    hole = "; ".join(f"{ds} has no data for {', '.join(g[:3])}" for ds, g in gaps.items())
+    return [f"continuity wording at {w}: {m.group(0)!r} - {hole}, so the record is not unbroken. Say 'since <year>' "
+            "or 'over <n> years' instead" for w, text in where if (m := CONTINUITY.search(text))]
+
+
 def catalog(data: dict) -> str:
     cat = []
     for ds, (series, meta) in data.items():
         keys = sorted(series)
         shown = ", ".join(keys) if len(keys) <= 40 else f"{keys[0]} ... {keys[-1]} ({len(keys)} monthly keys 'YYYY-MM')"
-        cat.append(f"- {ds}: {meta['title']} ({meta['publisher']}). Keys: {shown}. {meta.get('caveats') or ''}")
+        gap = missing_months(series)
+        hole = (f" Missing months: {', '.join(gap)}. Never say 'every month', 'month after month' or 'without a gap' "
+                "about this series." if gap else "")
+        cat.append(f"- {ds}: {meta['title']} ({meta['publisher']}). Keys: {shown}. {meta.get('caveats') or ''}{hole}")
     if "oews_metro_median" in data:
         cat.append("  oews key = '<SOC>@<CBSA>'. SOC: " + json.dumps(registry.OEWS_OCCUPATIONS) + " CBSA: " + json.dumps(registry.METROS))
     return "\n".join(cat)
@@ -268,6 +306,7 @@ def problems(plan: dict, con: sqlite3.Connection, data: dict) -> tuple[list[str]
     out += rotation_problems(filled, con, data)
     out += [f"title is too close to another channel's title: {t!r}" for t in filled["titles"] if benchmark.too_close(t, con)]
     out += description_problems(filled)
+    out += continuity_problems(filled, data)
     words = sum(len(line["say"].split()) for line in filled["script"])
     lo, hi = reviewer.length_limits(filled)[0]
     if not lo <= words <= hi:

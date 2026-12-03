@@ -306,7 +306,7 @@ def test_generate_marks_the_title_band_only_when_the_title_fits(con, cpi, sample
     assert plan["title_bar"] is True  # set by code, whatever the model wrote
     plan = planner.generate(con, client=FakeClient([json.dumps({**p, "title_bar": True})]), data={"cpi_u": (cpi, META)}, save=False)
     assert "title_bar" not in plan
-    long = {**p, "titles": [p["titles"][0] + " WHEN NOBODY WAS WATCHING IT, MONTH AFTER MONTH AFTER MONTH", p["titles"][1]]}
+    long = {**p, "titles": [p["titles"][0] + " WHEN NOBODY WAS WATCHING IT, YEAR AFTER YEAR AFTER YEAR AFTER YEAR", p["titles"][1]]}
     plan = planner.generate(con, client=FakeClient([json.dumps(long)]), data={"cpi_u": (cpi, META)}, title_bar=True, save=False)
     assert "title_bar" not in plan  # too long for the band: made without it
 
