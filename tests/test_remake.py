@@ -62,6 +62,13 @@ def test_safe_topic_takes_the_dataset_without_a_missing_month(flow):
     assert "dataset full" in daily.safe_topic(data)
 
 
+def test_safe_topic_uses_a_listed_question_when_its_data_has_no_hole(flow):
+    full = {"cpi_u": ({"2020-01": 1.0, "2020-02": 2.0}, {}), "cpi_new_vehicles": ({"2020-01": 1.0, "2020-02": 2.0}, {})}
+    assert "Use only" in daily.safe_topic(full) and ("cpi_u" in daily.safe_topic(full) or "cpi_new_vehicles" in daily.safe_topic(full))
+    gappy = {"cpi_u": ({"2020-01": 1.0, "2020-03": 2.0}, {}), "cpi_new_vehicles": ({"2020-01": 1.0, "2020-03": 2.0}, {})}
+    assert "use only the dataset" in daily.safe_topic(gappy)  # no listed question is eligible: generic ask
+
+
 def test_fourth_plan_can_pass(flow):
     seen, results, run = flow
     results += [FAIL] * 6 + [PASS]
