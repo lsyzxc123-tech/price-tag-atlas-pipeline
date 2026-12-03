@@ -20,7 +20,7 @@ from ..adapters.datasets import registry, store
 from ..core import config
 from ..core.log import get_logger
 from ..render import frames
-from . import benchmark, learner, reviewer, scorecard
+from . import analyst, benchmark, learner, reviewer, scorecard
 
 log = get_logger("planner")
 MAX_REVISIONS = 2
@@ -112,6 +112,8 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         user.append(ctx)
     if learned := learner.planner_context(con):
         user.append(learned)
+    if hit := analyst.breakout_context(con, fmt):
+        user.append(hit)
     if fix := scorecard.planner_context(con, fmt, only={"title"}):
         user.append(fix)
     msg = claude_api.complete(con, system, [{"role": "user", "content": "\n\n".join(user)}], max_tokens=PACKAGING_TOKENS,

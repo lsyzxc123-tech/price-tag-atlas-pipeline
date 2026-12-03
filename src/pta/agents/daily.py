@@ -14,7 +14,7 @@ from ..adapters import claude_api, telegram, tts_kokoro
 from ..adapters.datasets import registry, store
 from ..core import budget, config, db
 from ..core.log import get_logger
-from . import analyst, benchmark, learner, planner, producer, publisher, reviewer, scorecard
+from . import analyst, benchmark, learner, planner, producer, publisher, reviewer, scorecard, tracker
 
 log = get_logger("daily")
 
@@ -97,6 +97,14 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
             step("benchmark", **b)
     except Exception as e:  # noqa: BLE001
         step("benchmark", error=f"{type(e).__name__}: {e}"[:200])
+
+    try:  # competitor panel: public numbers once a day, the only way to get 7/30/90-day curves; never blocks the video
+        t = tracker.run(con, uploader, now)
+        if "skipped" not in t:
+            tracker.save_report(con, now)
+            step("tracker", **t)
+    except Exception as e:  # noqa: BLE001
+        step("tracker", error=f"{type(e).__name__}: {e}"[:200])
 
     try:  # our own retention curves daily, patterns and official notes weekly; never blocks the video
         got = learner.run(con, uploader, now, client=client)

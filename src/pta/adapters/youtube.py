@@ -234,13 +234,43 @@ class YouTube:
                             None if r.get("relativeRetentionPerformance") is None else float(r["relativeRetentionPerformance"])))
         return out
 
-    def search(self, query: str, published_after: str, max_results: int = 10) -> list[str]:
-        """search.list: ids of the most viewed public videos for a query (100 quota units per call)."""
-        q = urllib.parse.urlencode({"part": "id", "type": "video", "q": query, "order": "viewCount", "maxResults": max_results,
-                                    "publishedAfter": published_after, "relevanceLanguage": "en", "regionCode": "US",
-                                    "safeSearch": "moderate"})
-        _, _, b = self._call("GET", f"{API}/search?{q}")
+    def search(self, query: str, published_after: str, max_results: int = 10, *, order: str = "viewCount",
+               published_before: str | None = None) -> list[str]:
+        """search.list: ids of public videos for a query, most viewed first by default (100 quota units per call)."""
+        q = {"part": "id", "type": "video", "q": query, "order": order, "maxResults": max_results,
+             "publishedAfter": published_after, "relevanceLanguage": "en", "regionCode": "US", "safeSearch": "moderate"}
+        if published_before:
+            q["publishedBefore"] = published_before
+        _, _, b = self._call("GET", f"{API}/search?{urllib.parse.urlencode(q)}")
         return [i["id"]["videoId"] for i in json.loads(b).get("items", []) if i.get("id", {}).get("videoId")]
+
+    def channel_info(self, ids: list[str] | None = None, handle: str | None = None) -> list[dict]:
+        """channels.list for up to 50 ids, or one @handle: public subscriber count (rounded by YouTube), views, video
+        count, creation date and the uploads playlist (1 quota unit)."""
+        q = {"part": "snippet,statistics,contentDetails", "maxResults": 50}
+        if handle:
+            q["forHandle"] = handle if handle.startswith("@") else "@" + handle
+        elif ids:
+            q["id"] = ",".join(ids[:50])
+        else:
+            return []
+        _, _, b = self._call("GET", f"{API}/channels?{urllib.parse.urlencode(q)}")
+        out = []
+        for c in json.loads(b).get("items", []):
+            st, sn = c.get("statistics", {}), c.get("snippet", {})
+            out.append({"id": c["id"], "title": sn.get("title", ""), "handle": sn.get("customUrl", ""),
+                        "published_at": sn.get("publishedAt", ""), "country": sn.get("country", ""),
+                        "subs": None if st.get("hiddenSubscriberCount") else int(st.get("subscriberCount", 0) or 0),
+                        "views": int(st.get("viewCount", 0) or 0), "videos": int(st.get("videoCount", 0) or 0),
+                        "uploads": c.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads", "")})
+        return out
+
+    def playlist_items(self, playlist_id: str, max_results: int = 50) -> list[dict]:
+        """playlistItems.list: the newest videos of a playlist (id and publish time), one page (1 quota unit)."""
+        q = urllib.parse.urlencode({"part": "contentDetails", "playlistId": playlist_id, "maxResults": min(max_results, 50)})
+        _, _, b = self._call("GET", f"{API}/playlistItems?{q}")
+        return [{"id": i["contentDetails"]["videoId"], "published_at": i["contentDetails"].get("videoPublishedAt", "")}
+                for i in json.loads(b).get("items", []) if i.get("contentDetails", {}).get("videoId")]
 
     def video_stats(self, ids: list[str]) -> list[dict]:
         """videos.list for up to 50 ids: public title, channel, views and length (1 quota unit)."""
@@ -253,6 +283,8 @@ class YouTube:
             out.append({"id": v["id"], "title": v["snippet"].get("title", ""), "channel": v["snippet"].get("channelTitle", ""),
                         "channel_id": v["snippet"].get("channelId", ""), "published_at": v["snippet"].get("publishedAt", ""),
                         "views": int(v.get("statistics", {}).get("viewCount", 0) or 0),
+                        "likes": int(v.get("statistics", {}).get("likeCount", 0) or 0),
+                        "comments": int(v.get("statistics", {}).get("commentCount", 0) or 0),
                         "duration_s": iso_duration(v.get("contentDetails", {}).get("duration", ""))})
         return out
 

@@ -51,10 +51,20 @@ def too_close(title: str, con: sqlite3.Connection) -> str | None:
     return None
 
 
-def stats(rows: list[dict]) -> dict:
+YOUNG_DAYS = 365
+
+
+def _young(r: dict, now: dt.datetime) -> bool:
+    p = r.get("channel_published_at")
+    return bool(p) and (now - dt.datetime.fromisoformat(p.replace("Z", "+00:00"))).days < YOUNG_DAYS
+
+
+def stats(rows: list[dict], now: dt.datetime | None = None) -> dict:
     """Plain counts over the collected titles. Computed here, not by the model."""
     if not rows:
         return {"videos": 0}
+    now = now or dt.datetime.now(dt.timezone.utc)
+    young = [r for r in rows if _young(r, now)]
     share = lambda f: round(100 * sum(1 for r in rows if f(r)) / len(rows))  # noqa: E731
     longs = [r["duration_s"] for r in rows if r["duration_s"] > 180]
     return {
@@ -66,6 +76,10 @@ def stats(rows: list[dict]) -> dict:
         "pct_titles_that_are_questions": share(lambda r: "?" in r["title"]),
         "pct_3_minutes_or_shorter": share(lambda r: 0 < r["duration_s"] <= 180),
         "median_minutes_of_longer_videos": round(statistics.median(longs) / 60, 1) if longs else None,
+        # channels under a year old: can a new channel get in here at all? (None when channel ages were not read)
+        "channels_under_1y": len({r["channel_id"] for r in young}) if any(r.get("channel_published_at") for r in rows) else None,
+        "pct_videos_from_channels_under_1y": share(lambda r: _young(r, now)) if any(r.get("channel_published_at") for r in rows) else None,
+        "median_views_channels_under_1y": int(statistics.median(r["views"] for r in young)) if young else None,
     }
 
 
@@ -136,22 +150,38 @@ def run(con: sqlite3.Connection, uploader, now: dt.datetime | None = None, *, cl
             rows += [r for r in uploader.video_stats(ids[i:i + 50]) if r["channel_id"] != own and r["title"]]
         except youtube.YouTubeError as e:
             errors.append(str(e)[:120])
+    # how old each channel is, so videos from channels under a year old can be counted apart (and the tracker can follow them)
+    cids = sorted({r["channel_id"] for r in rows if r.get("channel_id")})
+    chans: dict[str, dict] = {}
+    ch_units = 0
+    if hasattr(uploader, "channel_info"):
+        for i in range(0, len(cids), 50):
+            budget.record(con, "youtube", 0.0, units=youtube.LIST_QUOTA_UNITS, note="channels.list quota units (benchmark)")
+            ch_units += youtube.LIST_QUOTA_UNITS
+            try:
+                chans.update({c["id"]: c for c in uploader.channel_info(cids[i:i + 50])})
+            except youtube.YouTubeError as e:
+                errors.append(str(e)[:120])
+    for r in rows:
+        c = chans.get(r.get("channel_id"), {})
+        r["channel_published_at"], r["channel_subs"] = c.get("published_at") or None, c.get("subs")
     cutoff = (now - dt.timedelta(days=cfg["keep_days"])).strftime("%Y-%m-%d %H:%M:%S")
     con.execute("DELETE FROM benchmarks WHERE collected_at < ?", (cutoff,))
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     for r in rows:
-        con.execute("INSERT OR REPLACE INTO benchmarks(video_id, query, title, channel, views, duration_s, published_at, collected_at) "
-                    "VALUES(?,?,?,?,?,?,?,?)", (r["id"], found[r["id"]], r["title"], r["channel"], r["views"], r["duration_s"],
-                                                r["published_at"], stamp))
+        con.execute("INSERT OR REPLACE INTO benchmarks(video_id, query, title, channel, views, duration_s, published_at, collected_at, "
+                    "channel_id, channel_published_at, channel_subs) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (r["id"], found[r["id"]], r["title"], r["channel"], r["views"], r["duration_s"], r["published_at"], stamp,
+                     r.get("channel_id"), r["channel_published_at"], r["channel_subs"]))
     con.commit()
     out = {"queries": len(queries), "videos": len(rows), "quota_units": len(queries) * youtube.SEARCH_QUOTA_UNITS
-           + -(-len(ids) // 50) * youtube.LIST_QUOTA_UNITS}
+           + -(-len(ids) // 50) * youtube.LIST_QUOTA_UNITS + ch_units}
     if errors:
         out["errors"] = errors[:3]
     if not rows:
         return out  # nothing collected: keep the previous summary and try again on the next run
     patterns = summarize(con, rows, client)
-    db.set_setting(con, SUMMARY, json.dumps({"date": now.date().isoformat(), "stats": stats(rows), "patterns": patterns}))
+    db.set_setting(con, SUMMARY, json.dumps({"date": now.date().isoformat(), "stats": stats(rows, now), "patterns": patterns}))
     db.set_setting(con, LAST, now.isoformat(timespec="seconds"))
     out["summarized"] = patterns is not None
     return out

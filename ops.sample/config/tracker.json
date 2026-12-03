@@ -1,0 +1,11 @@
+{
+ "_comment": "Competitor panel (sample). The real seed list lives in the operations repository. Public numbers only.",
+ "seeds": ["@examplechannel"],
+ "max_channels": 100,
+ "tier_quota": {"success": 30, "mid": 30, "low": 30, "stopped": 10},
+ "tier_rules": {"success_subs": 100000, "mid_subs": 10000, "stopped_days": 180, "young_days": 365},
+ "track_days": 400,
+ "interval_hours": 20,
+ "discover": {"interval_days": 7, "max_new": 15, "per_query": 50, "old_before_days": 540,
+              "queries_new": ["cost of living explained"], "queries_old": ["cost of living explained"]}
+}
