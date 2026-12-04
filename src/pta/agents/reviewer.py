@@ -22,12 +22,12 @@ from ..adapters.datasets import store
 from ..core import config
 from ..core.hashing import sha256_file
 from ..render import audio, compose_ffmpeg, style, subtitles
-from . import curiosity, editor, prechecks, producer
+from . import curiosity, editor, legal, prechecks, producer
 
 # 2: title/thumbnail numbers traced, promise_kept. 3: unique_insight, repetition checks. 4: one fixed series.
 # 5: numbers_settled. 6: caption_sync measured on the voice track, description traced, editor pass (spelling,
 #    narration = caption, every claim sourced, frames looked at) required outside dev; intro_delivers.
-REVIEWER_VERSION = "9"  # 9: curiosity (plans stamped with plan["curiosity"]: surprising finding, question title, plain first line, pre-tax wording). 8: scene_values, data_period, text_hygiene (code checks, also run before rendering). 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
+REVIEWER_VERSION = "10"  # 10: legal checks (endorsement, commercial, description_terms, advice words, editor `legal` kind); 9: curiosity (plans stamped with plan["curiosity"]: surprising finding, question title, plain first line, pre-tax wording). 8: scene_values, data_period, text_hygiene (code checks, also run before rendering). 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
 SYNC_WINDOW = 0.02     # seconds per loudness window on the voice track
 SYNC_ONSET = 0.20      # a caption may appear at most this long before its words start (0.30 until 2026-12-02; with captions
                        # on measured word starts the five videos made so far lead by 0.10 s at most)
@@ -37,7 +37,7 @@ SYNC_UNCOVERED = 0.02  # share of speech with no caption on screen
 EDITOR_ENVS = ("test", "prod")
 EDITOR_CHECKS = {"spelling": ("spelling", "quality"), "caption_mismatch": ("narration_matches_caption", "facts"),
                  "unsupported_claim": ("claims_sourced", "facts"), "wrong_number": ("numbers_in_context", "facts"),
-                 "visual": ("visual_qa", "quality")}
+                 "visual": ("visual_qa", "quality"), "legal": ("legal_risk", "policy")}
 # Word ranges follow from the time ranges at the measured pace of the voice: 171 words a minute including the
 # pauses between lines (first real long-form render, 2026-12-01: 936 words came out at 5 min 28 s, under the floor).
 WORDS = {"short": (80, 150), "long": (1050, 1450)}
@@ -77,7 +77,13 @@ DATA_MAX_AGE_DAYS = 45
 BANNED = [r"in today'?s video", r"let'?s dive in", r"buckle up", r"without further ado", r"smash that", r"you won'?t believe",
           r"\bshocking\b", r"\binsane\b", r"mind[- ]blowing", r"\bgame[- ]changer\b", r"\bsecret (trick|hack)\b"]
 ADVICE = [r"\byou (should|need to|must|have to) (buy|sell|invest|move|quit|switch|refinance|save)\b", r"\b(buy|sell|invest) now\b",
-          r"\bguaranteed\b", r"\bget rich\b", r"\b(best|top) (stock|stocks|crypto|investment)s?\b", r"\bi recommend\b"]
+          r"\bguaranteed\b", r"\bget rich\b", r"\b(best|top) (stock|stocks|crypto|investment)s?\b", r"\bi recommend\b",
+          # 12-05 legal pass: telling a viewer what to do with money, or promising an outcome, is advice however worded
+          r"\byou (should|need to|must|have to|ought to) (rent|lease|borrow|take out|apply for|negotiate|ask for|cancel|pay off|"
+          r"put|spend|stop)\b", r"\b(don'?t|do not|never) (buy|sell|invest|rent|lease|borrow|refinance)\b",
+          r"\b(risk[- ]free|can'?t lose|sure thing|passive income|financial freedom|get out of debt fast)\b",
+          r"\bwill (make|save|earn) you\b", r"\b(this|my) (strategy|system|method) (will|can) (make|save)\b",
+          r"\b(tax|legal|investment) (tip|hack|loophole)s?\b"]
 ANECDOTE = [r"\bmy (friend|cousin|neighbou?r|wife|husband|mom|dad|boss|coworker)\b", r"\bi (once|remember|used to|personally)\b",
             r"\bwhen i was\b"]
 TEXT_KEYS = {"title", "label", "note", "sub", "kicker", "text", "caption", "bite_label", "lines", "prefix", "suffix"}
@@ -466,7 +472,8 @@ def preflight(prep: dict) -> list[str]:
     found += [("banned_phrases", lang["banned"]), ("advice_language", lang["advice"]), ("fake_anecdote", lang["anecdote"]),
               ("packaging_numbers", check_packaging_numbers(raw)), ("promise_kept", check_promise(raw)),
               ("intro_delivers", check_intro(raw, tl)), ("unique_insight", check_insight(raw)),
-              ("curiosity", curiosity.check(raw, tl))]
+              ("curiosity", curiosity.check(raw, tl)),
+              ("endorsement", legal.endorsement(raw)), ("commercial", legal.commercial(raw))]
     words = sum(len(line["say"].split()) for line in plan["script"])
     (wlo, whi), (lo, hi) = length_limits(plan)
     found.append(("word_count", [] if wlo <= words <= whi else [f"{words} words, expected {wlo}-{whi}"]))
@@ -534,6 +541,11 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
     if plan["disclosure"]["realistic_synthetic_footage"]:
         disc.append("realistic synthetic footage is outside the approved style preset; needs owner approval and the YouTube altered-content label")
     add("ai_disclosure", "policy", disc, "AI voice disclosed; no realistic synthetic footage (code-rendered charts only)")
+    add("endorsement", "policy", legal.endorsement(raw), "no wording that makes a data publisher endorse or recommend anything")
+    add("commercial", "policy", legal.commercial(raw), "no links, sponsor, affiliate or promo wording (no paid promotion declared)")
+    from .packager import build_description
+    add("description_terms", "policy", legal.description_terms(build_description(raw, manifest, metas), metas),
+        "description carries the data providers' required notices, the AI-voice line and the not-advice line")
     src = [] if plan["source_line"].lower().startswith("source") else ["source_line must start with 'Source'"]
     add("source_on_screen", "policy", src, plan["source_line"])
     t = plan["titles"]
@@ -621,8 +633,8 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
         try:
             ed = editor.review(con, raw, plan, tl, metas, video, client=client, video_id=video_id)
         except Exception as e:  # noqa: BLE001  unread is never passed
-            for name, kind in names:
-                add(name, kind, [f"editor pass did not run ({type(e).__name__}: {str(e)[:160]}); the video is held"], "")
+            for name, kind in names:  # an unread video is held for another try (REVISE), not judged a policy breach
+                add(name, "quality" if kind == "policy" else kind, [f"editor pass did not run ({type(e).__name__}: {str(e)[:160]}); the video is held"], "")
         else:
             for k, (name, kind) in EDITOR_CHECKS.items():
                 hits = [f"{i['where']}: {i['quote']!r} - {i['problem']}" for i in ed["issues"] if i["kind"] == k]

@@ -99,7 +99,7 @@ def test_editor_pass_reads_text_and_frames_and_gates_the_verdict(reviewed, con):
     r = run_review(reviewed, con, clean)
     c = by_name(r)
     assert r["verdict"] == "PASS", r["revision_requests"]
-    assert r["reviewer_version"] == "9" and c["caption_sync"]["result"] == "PASS" and c["caption_words"]["result"] == "PASS"
+    assert r["reviewer_version"] == "10" and c["caption_sync"]["result"] == "PASS" and c["caption_words"]["result"] == "PASS"
     assert all(c[n]["result"] == "PASS" for n, _ in reviewer.EDITOR_CHECKS.values())
     req = clean.requests[0]
     assert req["model"] == "claude-opus-5-5" and req["output_config"]["format"]["schema"] == editor.SCHEMA
@@ -116,6 +116,10 @@ def test_editor_pass_reads_text_and_frames_and_gates_the_verdict(reviewed, con):
     c = by_name(r)
     assert r["verdict"] == "REVISE" and c["spelling"]["result"] == "FAIL" and "recieve" in c["spelling"]["evidence"]
     assert c["claims_sourced"]["result"] == "FAIL" and c["visual_qa"]["result"] == "PASS"
+    legal_hit = FakeClient([json.dumps({"issues": [
+        {"kind": "legal", "where": "line 3", "quote": "you should move", "problem": "tells the viewer what to do"}]})])
+    r = run_review(reviewed, con, legal_hit)
+    assert r["verdict"] == "REJECT" and by_name(r)["legal_risk"]["result"] == "FAIL"
     with pytest.raises(RuntimeError, match="REVISE"):
         from pta.agents import packager
         reviewer.review(reviewed, con, env="test", client=FakeClient([json.dumps({"issues": [

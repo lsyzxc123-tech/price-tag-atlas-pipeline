@@ -309,3 +309,23 @@ DATASETS: dict[str, Dataset] = {
         min_rows=5,
     ),
 }
+
+
+# Notices the data providers' API terms require wherever their data is shown (checked 2026-12-05 KST):
+# BLS API terms (https://www.bls.gov/developers/termsOfService.htm): this sentence must be "clearly stated" and the
+# retrieval date cited; Census Data API terms (https://www.census.gov/data/developers/terms-of-service.html, page not
+# reachable from the build environment; wording as published in the terms and quoted by Census-API client libraries).
+BLS_API_NOTICE = ("BLS.gov cannot vouch for the data or analyses derived from these data after the data have been "
+                  "retrieved from BLS.gov.")
+CENSUS_API_NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau."
+API_NOTICES = {"https://api.bls.gov/": BLS_API_NOTICE, "https://api.census.gov/": CENSUS_API_NOTICE}
+
+
+def notices(dataset_ids) -> list[str]:
+    """The required notices for these datasets, once each, in a fixed order. A dataset counts when any of its
+    sources is the provider's API (a mirror fallback does not remove the duty: the primary is the API)."""
+    out = []
+    for prefix, text in API_NOTICES.items():
+        if any(s.url.startswith(prefix) for d in dataset_ids if d in DATASETS for s in DATASETS[d].sources) and text not in out:
+            out.append(text)
+    return out
