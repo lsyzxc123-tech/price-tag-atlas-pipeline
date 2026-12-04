@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import sys
 from pathlib import Path
@@ -290,6 +291,26 @@ def cmd_scorecard(a) -> int:
     return 0
 
 
+def cmd_verdict(a) -> int:
+    """First-metrics verdict: collect what is due, print the full report (private run log) and send the short one."""
+    from .adapters import telegram
+    from .agents import publisher, verdict
+    con = db.connect()
+    out = verdict.run(con, None if a.no_collect else publisher.make_uploader(config.APP_ENV))
+    print(json.dumps(out["collected"], ensure_ascii=False))
+    print(out["report"])
+    path = config.DATA_DIR / "verdicts" / f"verdict-{dt.datetime.now(dt.timezone.utc):%Y%m%d}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(out["report"] + "\n")
+    if a.send:
+        try:
+            print(f"telegram: {telegram.send('[Price Tag Atlas · ' + config.APP_ENV + ']\n' + out['telegram'], con)}")
+        except telegram.SendError as e:
+            print(f"telegram: failed ({e})", file=sys.stderr)
+            return 2
+    return 0
+
+
 def cmd_metric_set(a) -> int:
     from .agents import scorecard
     try:
@@ -371,6 +392,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--force", action="store_true", help="run the weekly part even if it ran under a week ago"); s.set_defaults(fn=cmd_learn)
     s = sub.add_parser("scorecard", help="each video against the targets, hypotheses for misses, remedies (no API cost)")
     s.add_argument("--run", action="store_true", help="judge videos that are due before printing"); s.set_defaults(fn=cmd_scorecard)
+    s = sub.add_parser("verdict", help="first-metrics verdict: cause (script/design/topic/length) per video, what to decide next (no API cost)")
+    s.add_argument("--send", action="store_true", help="also send the short version to Telegram")
+    s.add_argument("--no-collect", action="store_true", help="read stored numbers only, no YouTube calls"); s.set_defaults(fn=cmd_verdict)
     s = sub.add_parser("metric-set", help="store a number only YouTube Studio shows, e.g. impressionsCtr 4.2 (percent)")
     s.add_argument("video_id"); s.add_argument("name"); s.add_argument("value", type=float); s.set_defaults(fn=cmd_metric_set)
     s = sub.add_parser("thumbnail", help="draw thumb_a.jpg and thumb_b.jpg from a plan that has a `thumbnail` block")
