@@ -77,17 +77,20 @@ def chapter_problems(description: str, total: float | None = None) -> tuple[list
     return out, len(at)
 
 
-def build_description(plan: dict, manifest: dict, metas: dict, chapters: list[str] | None = None) -> str:
+def build_description(plan: dict, manifest: dict, metas: dict, chapters: list[str] | None = None,
+                      sources: list[str] | None = None) -> str:
     """Only what has to be there (owner, 2026-12-01): hook, chapters when the video has them, one line per source
     (publisher, data name, period, retrieval date), the notices the data providers' API terms require, the AI-voice
-    notice, the not-advice line, hashtags."""
+    notice, the not-advice line, hashtags. `sources`: source lines to keep as they are (an uploaded video's own, so
+    a rewrite never claims a newer data period than the one the video was made from)."""
     from ..adapters.datasets import registry
     lines = [lead(plan), ""]
     if chapters:
         lines += ["Chapters", *chapters, ""]
     lines.append("Sources")
-    for d, m in metas.items():
+    for d, m in ({} if sources else metas).items():
         lines.append(f"- {m['publisher']}: {m['title'].split(',')[0]}, data through {m['last']}, retrieved {manifest['datasets'][d]['retrieved']}")
+    lines += sources or []
     lines += registry.notices(metas)
     lines += ["", AI_DISCLOSURE, NOT_ADVICE]
     if plan.get("hashtags"):

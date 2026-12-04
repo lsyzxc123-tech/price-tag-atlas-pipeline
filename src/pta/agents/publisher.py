@@ -347,7 +347,8 @@ def retire_superseded(video_id: str, con: sqlite3.Connection, *, uploader=None, 
 
 def refresh_description(video_id: str, plan_path, con: sqlite3.Connection, *, uploader=None, env: str | None = None) -> dict:
     """Rewrite the description of a video that is already on YouTube in the current layout (packager.build_description).
-    Nothing else about the video changes. Chapters already in the description are kept as they are."""
+    Nothing else about the video changes. Chapters and source lines already in the description are kept as they are:
+    the datasets may have been fetched again since, and the video shows the period it was made from."""
     from ..adapters.datasets import store
     row = con.execute("SELECT * FROM publications WHERE video_id=? AND status IN ('PRIVATE','SCHEDULED','PUBLIC') AND platform_video_id "
                       "IS NOT NULL ORDER BY created_at DESC", (video_id,)).fetchone()
@@ -366,7 +367,11 @@ def refresh_description(video_id: str, plan_path, con: sqlite3.Connection, *, up
     chapters = []
     if "\nChapters\n" in old:
         chapters = old.split("\nChapters\n", 1)[1].split("\n\n", 1)[0].splitlines()
-    new = packager.build_description(plan, {"datasets": {d: {"retrieved": m["retrieved"]} for d, m in metas.items()}}, metas, chapters)
+    sources = []
+    if "\nSources\n" in old:
+        sources = [x for x in old.split("\nSources\n", 1)[1].split("\n\n", 1)[0].splitlines() if x.startswith("- ")]
+    new = packager.build_description(plan, {"datasets": {d: {"retrieved": m["retrieved"]} for d, m in metas.items()}}, metas, chapters,
+                                     sources)
     if new.strip() == old.strip():
         return {"platform_video_id": pid, "description": "unchanged", "chars": len(new)}
     uploader.update_description(pid, snippet, new)
