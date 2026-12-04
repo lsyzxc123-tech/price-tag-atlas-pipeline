@@ -374,7 +374,8 @@ def message(outs: list[dict], tz: str = "Asia/Seoul", today: dt.date | None = No
 CHECK_KO = {
     "spelling": "오타·문법", "narration_matches_caption": "자막과 음성 내용 불일치", "claims_sourced": "출처 없는 문장",
     "numbers_in_context": "숫자가 틀리거나 엉뚱한 곳에 붙음", "visual_qa": "화면 깨짐·가림", "caption_sync": "자막 싱크",
-    "caption_words": "자막이 단어 시각에 안 맞음",
+    "caption_words": "자막이 단어 시각에 안 맞음", "scene_values": "화면 카운터·장면 값 불일치",
+    "data_period": "데이터에 없는 달·기간 표현", "text_hygiene": "자막·화면 글자 오류(중복어·깨진 표시)",
     "container": "영상 길이·규격", "word_count": "대본 분량", "numbers_vs_source": "숫자가 원자료와 다름",
     "packaging_numbers": "제목·썸네일·설명란 숫자", "promise_kept": "제목의 약속을 도입부가 안 지킴",
     "intro_delivers": "도입부가 늦음", "layout_overflow": "글자가 화면 밖으로 나감", "originality": "이전 영상과 너무 비슷함",
