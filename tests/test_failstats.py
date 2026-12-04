@@ -28,3 +28,19 @@ def test_empty_and_written_report(con, env):
     body = open(path).read()
     assert path.endswith("review_fails.md") and "visual_qa" in body
     assert "sk-ant-" not in body and "shown / on screen" in body
+
+
+def test_weekly_counts_only_the_last_seven_days_and_runs_once_a_week(con, env):
+    import datetime as dt
+    now = dt.datetime(2026, 12, 11, 6, 0, tzinfo=dt.timezone.utc)
+    _fail(con, "s001", "scene_values: counter ends on $71")
+    con.execute("UPDATE lessons SET created_at='2026-11-20 00:00:00'")  # older than a week
+    _fail(con, "s005", "data_period: 'October 2025' has no value")
+    _fail(con, "s006", "data_period: 'every month' claims an unbroken record")
+    con.execute("UPDATE lessons SET created_at='2026-12-08 00:00:00' WHERE created_at > '2026-12-01'")
+    out = failstats.weekly(con, now)
+    assert out["checks"] == [{"check": "data_period", "videos": 2, "fails": 2}] and out["repeats"] == ["data_period"]
+    body = (failstats.config.DATA_DIR / "review_fails_weekly.md").read_text()
+    assert "data_period" in body and "scene_values" not in body
+    assert failstats.weekly(con, now + dt.timedelta(days=3)) == {"skipped": "not due yet"}
+    assert "checks" in failstats.weekly(con, now + dt.timedelta(days=7))
