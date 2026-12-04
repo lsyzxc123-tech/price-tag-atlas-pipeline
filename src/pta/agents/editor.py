@@ -16,7 +16,7 @@ from ..adapters import claude_api
 from ..core import config
 from ..render import subtitles
 
-KINDS = ("spelling", "caption_mismatch", "unsupported_claim", "wrong_number", "visual")
+KINDS = ("spelling", "caption_mismatch", "unsupported_claim", "wrong_number", "visual", "legal")
 MAX_FRAMES = {"short": 12, "long": 20}
 FRAME_WIDTH = {"short": 540, "long": 960}
 MAX_TOKENS = {"short": 16000, "long": 24000}  # thinking counts toward this; a cut-off reply fails the video
@@ -103,7 +103,7 @@ def review(con, raw: dict, plan: dict, tl: dict, metas: dict, video: Path, *, cl
     return {"issues": data["issues"], "frames": len(times), "lines": len(plan["script"])}
 
 
-TEXT_KINDS = ("spelling", "caption_mismatch", "unsupported_claim", "wrong_number")
+TEXT_KINDS = ("spelling", "caption_mismatch", "unsupported_claim", "wrong_number", "legal")
 
 
 def read_text(con, raw: dict, plan: dict, metas: dict, *, client=None, video_id: str | None = None) -> list[dict]:

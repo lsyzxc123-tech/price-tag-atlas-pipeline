@@ -79,13 +79,16 @@ def chapter_problems(description: str, total: float | None = None) -> tuple[list
 
 def build_description(plan: dict, manifest: dict, metas: dict, chapters: list[str] | None = None) -> str:
     """Only what has to be there (owner, 2026-12-01): hook, chapters when the video has them, one line per source
-    (publisher, data name, period, retrieval date), the AI-voice notice, the not-advice line, hashtags."""
+    (publisher, data name, period, retrieval date), the notices the data providers' API terms require, the AI-voice
+    notice, the not-advice line, hashtags."""
+    from ..adapters.datasets import registry
     lines = [lead(plan), ""]
     if chapters:
         lines += ["Chapters", *chapters, ""]
     lines.append("Sources")
     for d, m in metas.items():
         lines.append(f"- {m['publisher']}: {m['title'].split(',')[0]}, data through {m['last']}, retrieved {manifest['datasets'][d]['retrieved']}")
+    lines += registry.notices(metas)
     lines += ["", AI_DISCLOSURE, NOT_ADVICE]
     if plan.get("hashtags"):
         lines += ["", " ".join(plan["hashtags"])]

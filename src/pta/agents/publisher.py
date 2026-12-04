@@ -95,6 +95,10 @@ def gate(video_id: str, con: sqlite3.Connection, policy: dict, now: dt.datetime,
         raise Hold(f"daily limit reached for {fmt}: {n['day']}/{policy['per_day'][fmt]}")
     if n["week"] >= policy["per_week"][fmt]:
         raise Hold(f"weekly limit reached for {fmt}: {n['week']}/{policy['per_week'][fmt]}")
+    from . import legal
+    terms = legal.description_terms(meta["description"], json.loads((out / "render_manifest.json").read_text())["datasets"])
+    if terms:
+        raise Hold("description fails the legal check: " + "; ".join(terms))
     if len(meta["titles"][0]) > 100 or len(meta["description"].encode()) > 5000:
         raise Hold("title or description is over the YouTube length limit")
     return {"meta": meta, "pkg": pkg, "format": fmt, "plan": plan}
