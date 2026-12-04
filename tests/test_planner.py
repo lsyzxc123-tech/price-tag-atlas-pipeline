@@ -379,3 +379,10 @@ def test_model_cannot_set_the_topic_slot(con, cpi, sample_plan, plans_dir, monke
     p = {**new_plan(sample_plan), "format": "long", "topic_slot": "T", "trend_id": "made-up"}
     plan = json.loads(planner.generate(con, fmt="long", client=FakeClient([json.dumps(p)]), data={"cpi_u": (cpi, META)}).read_text())
     assert "topic_slot" not in plan and "trend_id" not in plan
+
+
+def test_curiosity_brief_says_the_obvious_measure_must_be_in_a_line_facts():
+    from pta.agents import curiosity
+    pk = {"title": "t?", "promise": "p", "name": "k", "expr": "1", "value": 1.0, "decimals": 0,
+          "surprise": {"kind": "flip", "naive_expr": "2", "naive_value": 2.0, "naive_says": "x"}}
+    assert 'in its "facts"' in curiosity.brief(pk, "short")

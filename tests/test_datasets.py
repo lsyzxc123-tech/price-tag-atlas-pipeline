@@ -183,3 +183,10 @@ def test_bls_get_sends_the_key_only_when_set(monkeypatch, tmp_path):
     monkeypatch.delenv("CENSUS_API_KEY", raising=False)
     with pytest.raises(Exception):  # a required key still stops the source
         store.fetch("acs_metro_rent", _get=get)
+
+
+def test_every_registered_dataset_is_in_the_rights_ledger():
+    # s007 was held 4 times on 12-04 because BLS series were fetched with no ledger entry
+    from pathlib import Path
+    ids = {r["asset_id"] for r in json.loads((Path(__file__).parent.parent / "rights" / "ledger.json").read_text())}
+    assert not [k for k in registry.DATASETS if f"dataset:{k}" not in ids]
