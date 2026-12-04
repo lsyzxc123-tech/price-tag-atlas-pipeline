@@ -311,6 +311,22 @@ def cmd_verdict(a) -> int:
     return 0
 
 
+def cmd_audit(a) -> int:
+    """Read-only visibility audit of every recorded upload; full table to the private run log, short line to Telegram."""
+    from .adapters import telegram
+    from .agents import audit, publisher
+    con = db.connect()
+    r = audit.run(publisher.make_uploader(config.APP_ENV), con, dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    print(json.dumps(r, indent=1, ensure_ascii=False))
+    if a.send:
+        try:
+            telegram.send("[Price Tag Atlas · " + config.APP_ENV + "]\n" + audit.telegram_text(r), con)
+        except telegram.SendError as e:
+            print(f"telegram: failed ({e})", file=sys.stderr)
+            return 2
+    return 0
+
+
 def cmd_metric_set(a) -> int:
     from .agents import scorecard
     try:
@@ -395,6 +411,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("verdict", help="first-metrics verdict: cause (script/design/topic/length) per video, what to decide next (no API cost)")
     s.add_argument("--send", action="store_true", help="also send the short version to Telegram")
     s.add_argument("--no-collect", action="store_true", help="read stored numbers only, no YouTube calls"); s.set_defaults(fn=cmd_verdict)
+    s = sub.add_parser("audit", help="read-only check of the YouTube settings that can keep videos out of feeds")
+    s.add_argument("--send", action="store_true"); s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("metric-set", help="store a number only YouTube Studio shows, e.g. impressionsCtr 4.2 (percent)")
     s.add_argument("video_id"); s.add_argument("name"); s.add_argument("value", type=float); s.set_defaults(fn=cmd_metric_set)
     s = sub.add_parser("thumbnail", help="draw thumb_a.jpg and thumb_b.jpg from a plan that has a `thumbnail` block")

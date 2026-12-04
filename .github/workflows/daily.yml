@@ -33,6 +33,9 @@ on:
       verdict:
         description: "12/09 첫 지표 판정 보고서: 수치를 모으고(YouTube 읽기만) 원인 분류·결정 사항을 텔레그램으로 보내려면 yes. 영상은 만들지 않는다"
         required: false
+      audit:
+        description: "노출 막는 설정 점검(YouTube 읽기만, 쿼터 2유닛): 공개 상태·아동용·국가 제한·연령 등급·예약 전환. 전체 표는 비공개 로그, 요약은 텔레그램. 점검하려면 yes"
+        required: false
       metric:
         description: "Studio에서만 보이는 수치를 넣을 때: 영상ID 지표 값 (예: l005 impressionsCtr 4.2). 영상은 만들지 않는다"
         required: false
@@ -82,6 +85,7 @@ jobs:
       CHAPTERS: ${{ inputs.chapters }}
       CONFIRM: ${{ inputs.confirm }}
       VERDICT: ${{ inputs.verdict }}
+      AUDIT: ${{ inputs.audit }}
       PRODUCTION: ${{ inputs.production }}
       METRIC: ${{ inputs.metric }}
       SCHEDULE: ${{ github.event.schedule }}
@@ -103,12 +107,12 @@ jobs:
           command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
           pip install -q --require-hashes -r requirements.lock && pip install -q --no-deps --no-build-isolation -e .
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *') # 공개 확인만 하는 실행은 음성 모델이 필요 없다
+        if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && env.AUDIT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *') # 공개 확인만 하는 실행은 음성 모델이 필요 없다
         with:
           path: models
           key: kokoro-v1.0
       - name: Voice model
-        if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *')
+        if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && env.AUDIT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *')
         run: scripts/get_models.sh
       - name: Private ops # after every install and download, so nothing fetched from the network runs beside the key
         env:
@@ -142,11 +146,13 @@ jobs:
           if [ "$PRODUCTION" = "yes" ]; then
             # The scheduled production, started by hand on a day the schedule did not start. Nothing else may be asked for
             # in the same run, and it stays a private test unless the owner's switch (PTA_AUTORUN) is on.
-            [ -z "$TOPIC$FORMAT$REDESCRIBE$RELEASE$RETIRE$CHAPTERS$CONFIRM$VERDICT$METRIC$REDO" ] || { echo "production=yes는 다른 칸을 비우고 쓴다"; exit 2; }
+            [ -z "$TOPIC$FORMAT$REDESCRIBE$RELEASE$RETIRE$CHAPTERS$CONFIRM$VERDICT$AUDIT$METRIC$REDO" ] || { echo "production=yes는 다른 칸을 비우고 쓴다"; exit 2; }
             [ "$APP_ENV" = "prod" ] || { echo "production=yes는 PTA_AUTORUN이 true일 때만 된다"; exit 2; }
           fi
           if [ "$CONFIRM" = "yes" ] || { [ -n "$SCHEDULE" ] && [ "$SCHEDULE" != "17 21 * * *" ] && [ "$SCHEDULE" != "50 21 * * *" ]; }; then
             pta confirm
+          elif [ "$AUDIT" = "yes" ]; then
+            pta audit --send
           elif [ "$VERDICT" = "yes" ]; then
             pta verdict --send
           elif [ -n "$METRIC" ]; then
