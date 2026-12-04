@@ -186,6 +186,7 @@ def _title_bar(im: Image.Image, plan: dict, inverted: bool) -> Image.Image:
     out.paste(part, ((w - part.width) // 2, style.TITLE_BAR_H))
     d = ImageDraw.Draw(out)
     d.rectangle((0, 0, w, style.TITLE_BAR_H - 1), fill=style.INK)
+    d.rectangle((0, style.TITLE_BAR_H - 8, w, style.TITLE_BAR_H - 1), fill=style.RED)  # accent rule: the band reads as a header
     if inverted:  # an ink scene under an ink band: a hairline keeps the band a band
         d.line([(0, style.TITLE_BAR_H), (w, style.TITLE_BAR_H)], fill=(60, 60, 66), width=2)
     rows, size = title_rows(plan["titles"][0])
