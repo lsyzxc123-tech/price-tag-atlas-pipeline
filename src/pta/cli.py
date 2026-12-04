@@ -291,6 +291,23 @@ def cmd_scorecard(a) -> int:
     return 0
 
 
+def cmd_packscore(a) -> int:
+    """Title-first gate: does the code score of the chosen title go with the real 7-day numbers? (no API cost)"""
+    from .agents import packscore
+    con = db.connect()
+    print(json.dumps({"gate": packscore.gate(), "report": packscore.report(con)}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def cmd_champions(a) -> int:
+    """Champion / challenger view of the experiments and the share of uploads carrying a challenger (no API cost)."""
+    from .agents import analyst
+    con = db.connect()
+    analyst.register_experiments(con)
+    print(json.dumps(analyst.champion_board(con), ensure_ascii=False, indent=1))
+    return 0
+
+
 def cmd_verdict(a) -> int:
     """First-metrics verdict: collect what is due, print the full report (private run log) and send the short one."""
     from .adapters import telegram
@@ -411,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("verdict", help="first-metrics verdict: cause (script/design/topic/length) per video, what to decide next (no API cost)")
     s.add_argument("--send", action="store_true", help="also send the short version to Telegram")
     s.add_argument("--no-collect", action="store_true", help="read stored numbers only, no YouTube calls"); s.set_defaults(fn=cmd_verdict)
+    sub.add_parser("packscore", help="title-first gate: chosen-title scores against real 7-day numbers (no API cost)").set_defaults(fn=cmd_packscore)
+    sub.add_parser("champions", help="experiments as champion vs challenger, and the share of uploads under test (no API cost)").set_defaults(fn=cmd_champions)
     s = sub.add_parser("audit", help="read-only check of the YouTube settings that can keep videos out of feeds")
     s.add_argument("--send", action="store_true"); s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("metric-set", help="store a number only YouTube Studio shows, e.g. impressionsCtr 4.2 (percent)")

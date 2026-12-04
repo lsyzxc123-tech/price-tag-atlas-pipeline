@@ -203,20 +203,115 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
     return out
 
 
+def breakouts(con: sqlite3.Connection, fmt: str, *, ratio: float = 3.0, min_videos: int = 3) -> list[dict]:
+    """Our own videos of this format whose views at an age (7 or 28 days) are at least `ratio` times the median of the
+    same format at the same age. Ages are never mixed: a 28-day reading is only compared with other 28-day readings,
+    and an age with fewer than `min_videos` readings is skipped. The 28-day reading counts because competitor
+    long-forms broke out about four weeks after publishing."""
+    out: dict[str, dict] = {}
+    for age in (672, 168):
+        rows = con.execute(
+            "SELECT p.video_id, s.title, s.occupation, s.region, s.datasets, m.value views FROM publications p "
+            "JOIN metrics m ON m.video_id=p.video_id AND m.name='views' AND m.age_hours=? "
+            "LEFT JOIN scripts s ON s.video_id=p.video_id WHERE p.status='PUBLIC' AND p.format=?", (age, fmt)).fetchall()
+        if len(rows) < min_videos:
+            continue
+        med = statistics.median(r["views"] for r in rows)
+        for r in rows:
+            if med > 0 and r["views"] >= ratio * med and r["video_id"] not in out:
+                out[r["video_id"]] = {**dict(r), "age_days": age // 24, "median": med, "times": r["views"] / med}
+    return sorted(out.values(), key=lambda b: -b["times"])
+
+
+FOLLOWUP_MAX = 2  # follow-up topics proposed per breakout
+
+
+def followups(con: sqlite3.Connection, hit: dict, limit: int = FOLLOWUP_MAX) -> list[str]:
+    """Concrete follow-up questions for a breakout, checked in code against what was already made: the same question
+    for another occupation or city that no earlier video used. Empty when the breakout has no occupation and city
+    (the planner then gets the general follow-up rule only). Never the same pair twice, never the breakout's own."""
+    from ..adapters.datasets import registry
+    occ, reg = hit.get("occupation"), hit.get("region")
+    if not occ or not reg:
+        return []
+    made = {(str(r["occupation"]).lower(), str(r["region"]).lower())
+            for r in con.execute("SELECT occupation, region FROM scripts WHERE occupation IS NOT NULL AND region IS NOT NULL")}
+    occs = list(dict.fromkeys([occ, *registry.OEWS_OCCUPATIONS.values()]))
+    regs = list(dict.fromkeys([reg, *registry.METROS.values()]))
+    pairs = [(occ, r) for r in regs[1:]] + [(o, reg) for o in occs[1:]]  # one thing changes at a time: city, then occupation
+    out = []
+    for o, r in pairs:
+        if (o.lower(), r.lower()) in made or (o, r) == (occ, reg):
+            continue
+        out.append(f"{o} in {r}")
+        if len(out) >= limit:
+            break
+    return out
+
+
 def breakout_context(con: sqlite3.Connection, fmt: str, *, ratio: float = 3.0, min_videos: int = 3) -> str | None:
-    """Our own videos of this format whose latest views (2, 7 or 28 days) are at least `ratio` times the format's median.
-    The 28-day reading counts too: competitor long-forms broke out about four weeks after publishing."""
-    rows = con.execute(
-        "SELECT p.video_id, s.title, m.views, m.age_hours FROM publications p "
-        "JOIN (SELECT video_id, value views, age_hours FROM metrics m1 WHERE name='views' AND age_hours="
-        "(SELECT MAX(age_hours) FROM metrics m2 WHERE m2.video_id=m1.video_id AND m2.name='views')) m ON m.video_id=p.video_id "
-        "LEFT JOIN scripts s ON s.video_id=p.video_id WHERE p.status='PUBLIC' AND p.format=?", (fmt,)).fetchall()
-    if len(rows) < min_videos:
-        return None
-    med = statistics.median(r["views"] for r in rows)
-    hits = [r for r in rows if med > 0 and r["views"] >= ratio * med]
+    """The planner's note on our breakouts, with code-checked follow-up questions when the breakout has an occupation
+    and a city. A follow-up asks the same question again; it is never a re-titled copy (the repetition checks of the
+    packaging step and the reviewer still apply)."""
+    hits = breakouts(con, fmt, ratio=ratio, min_videos=min_videos)
     if not hits:
         return None
-    return ("Our breakout videos (views at least %.0fx our %s median of %d). Prefer a follow-up that asks the same question "
-            "for another occupation, city or year, with a different number, finding and title structure:\n" % (ratio, fmt, med)
-            + "\n".join(f"- {r['title'] or r['video_id']}: {int(r['views'])} views at day {r['age_hours'] // 24}" for r in hits[:3]))
+    lines = []
+    for h in hits[:3]:
+        lines.append(f"- {h['title'] or h['video_id']}: {int(h['views'])} views at day {h['age_days']} "
+                     f"({h['times']:.1f}x the day-{h['age_days']} median of {int(h['median'])})")
+        lines += [f"  follow-up not made yet: the same question for {f}" for f in followups(con, h)]
+    return ("Our breakout videos (views at least %.0fx our %s median at the same age). Prefer a follow-up that asks the same "
+            "question for another occupation, city or year, with a different number, finding and title structure:\n" % (ratio, fmt)
+            + "\n".join(lines))
+
+
+# Champion / challenger view of the running experiments (owner, 2026-12-04). The champion is what the channel does
+# when nothing is being tested; the challenger is the arm under test. Code only; it changes no assignment.
+# experiment id -> (publications column, champion arm, challenger arms). exp004 rotates equals: its champion is the
+# earliest slot, which its stop rule keeps when no slot wins.
+ARMS = {
+    "exp001-short-style": ("variant", "A", ("B",)),
+    "exp002-long-thumbnail": ("thumb_variant", "A", ("B",)),
+    "exp004-publish-time": ("publish_slot", "earliest", ("later slots",)),
+    "exp005-long-length": ("length_variant", "S", ("L",)),
+    "exp007-short-title-bar": ("title_variant", "N", ("T",)),
+    "exp008-long-topic-slot": ("topic_slot", "B", ("T",)),
+}
+CHALLENGER_SHARE = 0.30  # target share of uploads that carry any challenger arm; a guide for starting new tests, not a rule
+LIVE = "status IN ('SCHEDULED','PRIVATE','PUBLIC')"
+
+
+def _challenger(exp_id: str, value: str | None, earliest: str | None) -> bool:
+    if value is None:
+        return False
+    if exp_id == "exp004-publish-time":
+        return earliest is not None and value != earliest
+    return value in ARMS[exp_id][2]
+
+
+def champion_board(con: sqlite3.Connection, last: int = 20) -> dict:
+    """Per experiment: status (running, queued, decided), champion and challenger. Per format: the share of the last
+    `last` uploads that carried at least one challenger arm of a running experiment, against CHALLENGER_SHARE."""
+    waiting = set(queued(con))
+    exps = []
+    for e in EXPERIMENTS:
+        r = con.execute("SELECT result FROM experiments WHERE id=?", (e["id"],)).fetchone()
+        result = r["result"] if r else None
+        status = "decided" if result else "queued" if e["id"] in waiting else "running"
+        col, champ, chall = ARMS.get(e["id"], (None, "current", ("under test",)))
+        exps.append({"id": e["id"], "status": status, "champion": champ, "challenger": "/".join(chall), "result": result,
+                     "tracked": col is not None})
+    running = [x["id"] for x in exps if x["status"] == "running" and x["tracked"]]
+    slots = [r[0] for r in con.execute(f"SELECT DISTINCT publish_slot FROM publications WHERE publish_slot IS NOT NULL AND {LIVE}")]
+    earliest = min(slots) if slots else None
+    share = {}
+    for fmt in ("short", "long"):
+        cols = ", ".join(sorted({ARMS[x][0] for x in running}) or ["NULL"])
+        rows = con.execute(f"SELECT {cols} FROM publications WHERE format=? AND {LIVE} ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                           (fmt, last)).fetchall() if running else []
+        hit = sum(1 for r in rows if any(_challenger(x, r[ARMS[x][0]], earliest) for x in running))
+        n = len(rows)
+        share[fmt] = {"uploads": n, "with_challenger": hit, "share": round(hit / n, 2) if n else None,
+                      "over_target": bool(n) and hit / n > CHALLENGER_SHARE}
+    return {"experiments": exps, "share": share, "target": CHALLENGER_SHARE}
