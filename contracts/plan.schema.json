@@ -370,6 +370,26 @@
             "maxLength": 100
           },
           "description": "Long-form: wordings of the same promise for a YouTube Studio title test (owner applies them by hand)."
+        },
+        "surprise": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "naive"
+          ],
+          "description": "Curiosity rules: the data point holding the obvious measure the key number is surprising against.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "flip",
+                "gap"
+              ]
+            },
+            "naive": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -402,6 +422,11 @@
         "L"
       ],
       "description": "Set by code for the long-form length experiment (exp005). Do not write it."
+    },
+    "curiosity": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "Set by code: version of the curiosity rules the plan was made under (surprising finding, question title, answer kept late). Plans without it follow the older rule of stating the key number in the opening lines. Do not write it."
     }
   }
 }
