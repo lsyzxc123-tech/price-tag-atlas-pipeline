@@ -174,7 +174,7 @@ def test_tracker_without_api_and_benchmark_counts_young_channels(con):
 
 def test_breakout_context_counts_the_28_day_reading(con):
     from pta.agents import analyst
-    views = {"l1": [(168, 300), (672, 400)], "l2": [(168, 250)], "l3": [(168, 200), (672, 5000)], "l4": [(168, 350)]}
+    views = {"l1": [(168, 300), (672, 400)], "l2": [(168, 250), (672, 380)], "l3": [(168, 200), (672, 5000)], "l4": [(168, 350)]}
     for vid, snaps in views.items():
         con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format) VALUES(?,?,?,?,?)",
                     (vid, vid, "youtube", "PUBLIC", "long"))
@@ -183,5 +183,5 @@ def test_breakout_context_counts_the_28_day_reading(con):
         for age, v in snaps:
             con.execute("INSERT INTO metrics(video_id, age_hours, name, value) VALUES(?,?,?,?)", (vid, age, "views", v))
     ctx = analyst.breakout_context(con, "long")
-    assert "Title l3: 5000 views at day 28" in ctx and "Title l1" not in ctx  # low at day 7, a breakout by day 28
+    assert "Title l3: 5000 views at day 28" in ctx and "Title l1" not in ctx  # low at day 7, a breakout by day 28 (28-day readings only)
     assert analyst.breakout_context(con, "short") is None

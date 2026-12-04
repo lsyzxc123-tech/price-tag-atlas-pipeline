@@ -273,6 +273,9 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
     except publisher.Hold as e:
         return stop(f"publish: {e}")
     step("publish", **{k: p.get(k) for k in ("status", "platform_video_id", "publish_at", "thumbnail", "captions", "playlists", "chapters")})
+    studio = (json.loads(path.read_text()).get("packaging") or {}).get("studio_titles") or []
+    if len(studio) > 1 and p.get("platform_video_id"):  # title-first gate, long-form: the owner may start a Studio title test
+        step("studio_titles", titles=studio, platform_video_id=p["platform_video_id"])
     out["result"] = "OK"
     _budget_note(con, out)
     _save(out)
@@ -363,6 +366,10 @@ def message(outs: list[dict], tz: str = "Asia/Seoul", today: dt.date | None = No
                 lines.append(f"챕터 확인 실패: {vid}. YouTube에 저장된 설명란이 챕터 조건에 안 맞음(상세는 실행 기록). 영상은 올라갔다")
             if any(s.get("step") == "revise" and not s.get("error") for s in o["steps"]):
                 lines.append(f"자동 수정: {vid}. 검수에서 한 번 걸려 대본을 고쳐 다시 만들었고 통과했다")
+            st = next((s for s in o["steps"] if s["step"] == "studio_titles"), None)
+            if st:
+                lines.append(f"Studio 제목 A/B 후보 {len(st['titles'])}안 준비: {vid}. PC Studio에서 이 영상 제목 옆 A/B 테스트에 넣으면 된다"
+                             f"(선택, 썸네일은 그대로). 제목: " + " / ".join(st["titles"]))
             if o.get("resolved"):
                 lines.append(f"해결됨: {vid}. 앞서 걸린 문제({o['resolved']})를 고쳐 검수를 통과했다")
         else:

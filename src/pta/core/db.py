@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS tracked_videos(
 CREATE TABLE IF NOT EXISTS video_snaps(
   video_id TEXT NOT NULL, bucket INTEGER NOT NULL, age_hours INTEGER NOT NULL, views INTEGER NOT NULL,
   likes INTEGER, comments INTEGER, collected_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(video_id, bucket));
+CREATE TABLE IF NOT EXISTS packaging_scores(
+  video_id TEXT NOT NULL, idx INTEGER NOT NULL, format TEXT NOT NULL, title TEXT NOT NULL, score REAL, parts TEXT, notes TEXT,
+  passed INTEGER NOT NULL DEFAULT 0, chosen INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL, rubric TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(video_id, idx));
 CREATE TABLE IF NOT EXISTS settings(
   key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
 """

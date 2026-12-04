@@ -1,0 +1,8 @@
+{
+ "_comment": "Sample. Title-first gate (pta.agents.packscore): shadow = score and record only, enforce = only titles at or above pass_score are made. enforce_from switches shadow to enforce on that KST date. Production reads its own file from PTA_OPS_DIR.",
+ "mode": "shadow",
+ "pass_score": 70,
+ "candidates": 5,
+ "studio_titles": 3,
+ "enforce_from": null
+}

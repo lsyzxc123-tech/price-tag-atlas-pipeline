@@ -128,6 +128,9 @@ def package(video_id: str, con: sqlite3.Connection) -> Path:
     }
     if thumbs:
         meta["thumbnails"] = thumbs
+    studio = (plan.get("packaging") or {}).get("studio_titles") or []
+    if len(studio) > 1:
+        meta["studio_titles"] = studio  # owner applies them by hand in YouTube Studio (no API for the title test)
     meta["metadata_sha256"] = sha256_json(meta)
     (pkg / "metadata.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
     warns = [c for c in review["checks"] if c["result"] in ("WARN", "NA")]
@@ -139,6 +142,9 @@ def package(video_id: str, con: sqlite3.Connection) -> Path:
         "## 제목 (A/B)", f"- A: {plan['titles'][0]}", f"- B: {plan['titles'][1]}", "",
         *(["## 썸네일 (A/B)", f"- thumb_a.jpg, thumb_b.jpg · 큰 숫자 {thumbnail.number_text(plan)} (데이터 포인트 {plan['thumbnail']['number']})", ""]
           if thumbs else []),
+        *(["## YouTube Studio 제목 A/B (데스크톱 Studio에서 손으로, API 없음)",
+           "- 같은 약속·같은 핵심 숫자의 제목만 넣는다. 썸네일은 그대로 둔다(한 번에 한 변수, exp002 보호).",
+           *[f"- {i + 1}안: {t}" for i, t in enumerate(studio)], ""] if len(studio) > 1 else []),
         "## 설명란 (그대로 붙여넣기)", "```", desc.rstrip(), "```", "",
         "## YouTube Studio 체크리스트",
         "- [ ] 공개 상태: 비공개(Private)로 업로드 → 오너 확인 후 공개",

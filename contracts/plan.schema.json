@@ -328,6 +328,48 @@
           "items": {
             "type": "string"
           }
+        },
+        "scores": {
+          "type": "array",
+          "description": "Title-first gate: each surviving candidate's code score (packscore).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "score",
+              "passed"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              },
+              "passed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "gate": {
+          "enum": [
+            "shadow",
+            "enforce"
+          ]
+        },
+        "rubric": {
+          "type": "string"
+        },
+        "studio_titles": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": "Long-form: wordings of the same promise for a YouTube Studio title test (owner applies them by hand)."
         }
       }
     },

@@ -20,7 +20,7 @@ from ..adapters.datasets import registry, store
 from ..core import config
 from ..core.log import get_logger
 from ..render import frames
-from . import analyst, benchmark, learner, reviewer, scorecard
+from . import analyst, benchmark, learner, packscore, reviewer, scorecard
 
 log = get_logger("planner")
 MAX_REVISIONS = 2
@@ -30,6 +30,7 @@ SECONDS_PER_WORD = 0.34  # Kokoro af_heart, measured on the first three videos
 PLANS = config.OPS / "plans"
 PACKAGING = True  # decide title, promise and key number before the script is written
 PACKAGING_TOKENS = 3000
+PACKAGING_TOKENS_GATE = 5000  # enforce mode: five candidates, long-form with two extra wordings each
 # Dataset names are quoted strings. The first real run (2026-12-01) lost all three packaging candidates because
 # this line showed them bare and the model wrote s(acs_metro_rent,'...').
 EXPR_DOC = ("Functions: s('dataset','key'), yoy('dataset','YYYY-MM'), pct(new,old), avg('dataset','YYYY'), "
@@ -131,6 +132,34 @@ def packaging_system() -> str:
     return config.prompt("packaging")
 
 
+def title_problem(title: str, value: float, con: sqlite3.Connection, past: list, video_id: str) -> str | None:
+    """The hard rules a packaging title must meet, whatever it scores. None when it passes."""
+    if not 8 <= len(title) <= 100 or title.isupper():
+        return "title length or all caps"
+    for v, d, _ in reviewer.tokens(title):  # a title may carry the key number, years and round example amounts only
+        if not (planmod.round_half_up(abs(value), d) == v or (d == 0 and 1900 <= v <= 2100) or (d == 0 and v >= 100 and v % 50 == 0)):
+            return f"title number {v:g} is not the key number"
+    if any(re.search(p, title.lower()) for p in reviewer.BANNED + reviewer.ADVICE):
+        return "banned or advice wording"
+    if benchmark.too_close(title, con):
+        return "title is too close to another channel's title"
+    series = reviewer.series_of(title)
+    if series and reviewer.series_closed(con, series, video_id):
+        return "the series already has its episodes for this week"
+    for r in past:
+        if series and reviewer.series_of(r["title"]) == series:
+            continue
+        if r["title"] and difflib.SequenceMatcher(None, reviewer.hook_shape(title), reviewer.hook_shape(r["title"])).ratio() >= reviewer.TITLE_LIMIT:
+            return "title structure repeats an earlier video"
+    return None
+
+
+def title_test_open(con: sqlite3.Connection) -> bool:
+    """A Studio title test may run on a long-form video only while no title experiment is assigning titles (exp009)."""
+    r = con.execute("SELECT result FROM experiments WHERE id='exp009-long-narrow-group'").fetchone()
+    return r is None or bool(r["result"]) or "exp009-long-narrow-group" in analyst.queued(con)
+
+
 def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, data: dict, client=None) -> dict | None:
     """Step before the script: three title/promise/key-number candidates, one chosen. The key number is
     computed here from the dataset, so the promise is true before a line of script exists.
@@ -154,11 +183,22 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         user.append(hit)
     if fix := scorecard.planner_context(con, fmt, only={"title"}):
         user.append(fix)
-    msg = claude_api.complete(con, system, [{"role": "user", "content": "\n\n".join(user)}], max_tokens=PACKAGING_TOKENS,
+    gate = packscore.gate()
+    studio = gate["mode"] == "enforce" and fmt == "long" and gate.get("studio_titles", 0) > 1 and title_test_open(con)
+    if gate["mode"] == "enforce":
+        user.append(f"Write {gate['candidates']} candidates this time, not three; each must use a different title frame. Code scores "
+                    "them and only candidates that name whose money it is early, stay short and do not repeat earlier titles are made.")
+    if studio:
+        user.append(f"For each candidate also write \"alt_titles\": {gate['studio_titles'] - 1} other wordings of the same promise and "
+                    "the same key number (a different frame or word order, same meaning). They go into a YouTube Studio title test.")
+    msg = claude_api.complete(con, system, [{"role": "user", "content": "\n\n".join(user)}],
+                              max_tokens=PACKAGING_TOKENS_GATE if gate["mode"] == "enforce" else PACKAGING_TOKENS,
                               effort="low", video_id=video_id, client=client, stage="packaging")
     try:
         reply = parse(claude_api.text_of(msg))
     except ValueError:
+        if gate["mode"] == "enforce":
+            raise PlanRejected(["packaging reply is not JSON; no title was scored, so nothing is made from it"])
         log.warning("packaging reply is not JSON; continuing without it", extra={"video_id": video_id})
         return None
     load = lambda ds: data[ds][0]  # noqa: E731
@@ -171,24 +211,11 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
             if not re.fullmatch(r"[a-z][a-z0-9_]{1,30}", name) or not 0 <= dec <= 3:
                 raise ValueError(f"bad key name or decimals: {name[:40]!r} {dec}")
             value = calc.evaluate(str(key["expr"]), load)
-            if not 8 <= len(title) <= 100 or title.isupper():
-                raise ValueError("title length or all caps")
-            for v, d, _ in reviewer.tokens(title):  # a title may carry the key number, years and round example amounts only
-                if not (planmod.round_half_up(abs(value), d) == v or (d == 0 and 1900 <= v <= 2100) or (d == 0 and v >= 100 and v % 50 == 0)):
-                    raise ValueError(f"title number {v:g} is not the key number")
-            text = f"{title} {th.get('label', '')} {th.get('kicker', '')}".lower()
+            if bad := title_problem(title, value, con, past, video_id):
+                raise ValueError(bad)
+            text = f"{th.get('label', '')} {th.get('kicker', '')}".lower()
             if any(re.search(p, text) for p in reviewer.BANNED + reviewer.ADVICE):
                 raise ValueError("banned or advice wording")
-            if benchmark.too_close(title, con):
-                raise ValueError("title is too close to another channel's title")
-            series = reviewer.series_of(title)
-            if series and reviewer.series_closed(con, series, video_id):
-                raise ValueError("the series already has its episodes for this week")
-            for r in past:
-                if series and reviewer.series_of(r["title"]) == series:
-                    continue
-                if r["title"] and difflib.SequenceMatcher(None, reviewer.hook_shape(title), reviewer.hook_shape(r["title"])).ratio() >= reviewer.TITLE_LIMIT:
-                    raise ValueError("title structure repeats an earlier video")
             if th.get("prefix", "") not in schema["prefix"]["enum"] or th.get("suffix", "") not in schema["suffix"]["enum"]:
                 raise ValueError("thumbnail prefix or suffix not allowed")
             if not 3 <= len(str(th.get("label", ""))) <= 40 or len(str(th.get("kicker", ""))) > 32:
@@ -196,14 +223,41 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         except Exception as e:  # noqa: BLE001  one bad candidate must not sink the others
             dropped.append(f"{i}: {type(e).__name__}: {e}"[:120])
             continue
-        good.append({"index": i, "title": title, "promise": str(c.get("promise", ""))[:240], "name": name, "expr": str(key["expr"]),
+        alts = []
+        if studio:
+            for a in c.get("alt_titles") or []:
+                a = str(a).strip()
+                if a and a != title and a not in alts and not title_problem(a, value, con, past, video_id):
+                    alts.append(a)
+        good.append({"alts": alts[:gate.get("studio_titles", 3) - 1], "index": i, "title": title, "promise": str(c.get("promise", ""))[:240], "name": name, "expr": str(key["expr"]),
                      "decimals": dec, "value": value, "thumbnail": {"prefix": th.get("prefix", ""), "suffix": th.get("suffix", ""),
                                                                     "label": str(th["label"]), "kicker": str(th.get("kicker", ""))}})
     if dropped:
         log.warning(f"packaging candidates dropped: {dropped}", extra={"video_id": video_id})
     if not good:
+        if gate["mode"] == "enforce":
+            raise PlanRejected([f"packaging: no candidate met the hard rules ({'; '.join(dropped)[:300]})"])
         return None
-    chosen = next((g for g in good if g["index"] == reply.get("pick")), good[0])
+    # title-first gate: every survivor gets a score; in shadow mode the model's pick stands and the scores are only kept
+    past_titles = [r["title"] for r in past]
+    for g in good:
+        g.update(packscore.score(g["title"], fmt, past_titles, g["thumbnail"] if fmt == "long" else None))
+        g["passed"] = g["score"] >= gate["pass_score"]
+    pick = next((g for g in good if g["index"] == reply.get("pick")), good[0])
+    if gate["mode"] == "enforce":
+        passing = [g for g in good if g["passed"]]
+        if not passing:
+            packscore.record(con, video_id, fmt, gate["mode"], good, None)
+            best = max(good, key=lambda g: g["score"])
+            raise PlanRejected([f"packaging: no title reached {gate['pass_score']} points (best {best['score']}: {best['title']!r}; "
+                                f"{'; '.join(best['notes'])})"])
+        chosen = max(passing, key=lambda g: (g["score"], g is pick))
+    else:
+        chosen = pick
+    if gate["mode"] != "off":
+        packscore.record(con, video_id, fmt, gate["mode"], good, chosen["index"])
+        chosen["scores"] = [{"title": g["title"], "score": g["score"], "passed": g["passed"]} for g in good]
+        chosen["gate"] = gate["mode"]
     chosen["rejected_titles"] = [g["title"] for g in good if g is not chosen]
     return chosen
 
@@ -213,6 +267,11 @@ def apply_packaging(plan: dict, pk: dict) -> None:
     plan["titles"][0] = pk["title"]
     plan["data_points"][pk["name"]] = {"expr": pk["expr"], "note": "key number promised by the title"}
     plan["packaging"] = {"title": pk["title"], "promise": pk["promise"], "key": pk["name"], "rejected_titles": pk["rejected_titles"]}
+    if pk.get("scores"):
+        plan["packaging"].update(scores=pk["scores"], gate=pk["gate"], rubric=packscore.RUBRIC)
+    if plan.get("format") == "long" and pk.get("alts"):  # Studio title test: same promise, same key number, up to three wordings
+        plan["packaging"]["studio_titles"] = [pk["title"], *pk["alts"]]
+        plan["titles"][1] = pk["alts"][0]
     if plan.get("format") == "long":
         plan["thumbnail"] = {"number": f"@{pk['name']}|{pk['decimals']}", **{k: v for k, v in pk["thumbnail"].items() if v or k == "label"}}
     else:
@@ -366,7 +425,12 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
         raise RuntimeError("no dataset is cached; run `pta fetch <dataset>` first")
     vid = next_id(con, fmt)
     system = system_prompt(fmt, data)
-    pk = decide_packaging(con, fmt, vid, topic, data, client) if PACKAGING else None
+    try:
+        pk = decide_packaging(con, fmt, vid, topic, data, client) if PACKAGING else None
+    except PlanRejected as e:  # the title-first gate turned every candidate back: no script is written for it
+        con.execute("INSERT INTO lessons(video_id, kind, text) VALUES(?,?,?)", (vid, "planner_reject", "; ".join(e.problems)[:500]))
+        con.commit()
+        raise
     long_cut = fmt == "long" and length == "L"
     messages: list[dict] = [{"role": "user", "content": brief(con, fmt, vid, topic, pk) + (long_cut_brief() if long_cut else "")}]
     found: list[str] = []
