@@ -160,12 +160,17 @@ def test_description_of_an_uploaded_video_is_rewritten_in_place(reviewed, con):
     fake = youtube.FakeUploader()
     out = publisher.publish(reviewed, con, uploader=fake, now=NOW, env="dev", policy=POLICY)
     pid = out["platform_video_id"]
-    fake.videos[pid]["description"] = "old text\n\nChapters\n0:00 Intro\n0:40 Next\n1:20 End\n\nScript and edit are human-reviewed.\n"
+    fake.videos[pid]["description"] = ("old text\n\nChapters\n0:00 Intro\n0:40 Next\n1:20 End\n\nSources\n"
+                                       "- U.S. Bureau of Labor Statistics: CPI-U, data through 2026-08, retrieved 2026-09-20\n\n"
+                                       "Script and edit are human-reviewed.\n")
     plan = producer.latest(reviewed) / "plan.json"
     r = publisher.refresh_description(reviewed, plan, con, uploader=fake)
     new = fake.videos[pid]["description"]
     assert r["description"] == "updated" and "human-reviewed" not in new and "AI-generated narration" in new
     assert "Chapters\n0:00 Intro\n0:40 Next\n1:20 End" in new and fake.videos[pid]["title"]
+    # the uploaded video's own source line stays, and the API terms notice is added under it
+    assert "Sources\n- U.S. Bureau of Labor Statistics: CPI-U, data through 2026-08, retrieved 2026-09-20\nBLS.gov cannot vouch" in new
+    assert new.count("- U.S. Bureau") == 1
     assert publisher.refresh_description(reviewed, plan, con, uploader=fake)["description"] == "unchanged"
     with pytest.raises(publisher.Hold):
         publisher.refresh_description("s999", plan, con, uploader=fake)
