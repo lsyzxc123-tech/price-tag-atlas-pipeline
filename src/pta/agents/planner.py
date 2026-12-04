@@ -20,7 +20,7 @@ from ..adapters.datasets import registry, store
 from ..core import config
 from ..core.log import get_logger
 from ..render import frames
-from . import analyst, benchmark, learner, packscore, reviewer, scorecard
+from . import analyst, benchmark, curiosity, learner, packscore, reviewer, scorecard
 
 log = get_logger("planner")
 MAX_REVISIONS = 2
@@ -183,6 +183,16 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         user.append(hit)
     if fix := scorecard.planner_context(con, fmt, only={"title"}):
         user.append(fix)
+    cur = curiosity.settings()
+    if cur["active"]:
+        user.append(
+            "Curiosity rules (owner, every video): pick only a question whose answer surprises, shown by the data itself. For each "
+            "candidate add \"surprise\": {\"kind\": \"flip\" or \"gap\", \"naive\": {\"expr\": an expression for the obvious measure a "
+            "viewer would look at first, \"says\": a few words on what it seems to say}}. flip: the key number points the opposite way "
+            f"to the obvious measure (the city that pays more leaves less). gap: the key number is at least {cur['min_gap_ratio']:g} times "
+            "as large, or as small, as the obvious measure. Code computes both; a candidate that is not surprising is dropped. "
+            "The title is a question to the viewer that ends with '?' and does not contain the key number. "
+            "No hype or exaggeration: the two numbers carry the surprise.")
     gate = packscore.gate()
     studio = gate["mode"] == "enforce" and fmt == "long" and gate.get("studio_titles", 0) > 1 and title_test_open(con)
     if gate["mode"] == "enforce":
@@ -197,7 +207,7 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     try:
         reply = parse(claude_api.text_of(msg))
     except ValueError:
-        if gate["mode"] == "enforce":
+        if gate["mode"] == "enforce" or cur["active"]:
             raise PlanRejected(["packaging reply is not JSON; no title was scored, so nothing is made from it"])
         log.warning("packaging reply is not JSON; continuing without it", extra={"video_id": video_id})
         return None
@@ -213,6 +223,17 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
             value = calc.evaluate(str(key["expr"]), load)
             if bad := title_problem(title, value, con, past, video_id):
                 raise ValueError(bad)
+            sp = None
+            if cur["active"]:
+                if bad := curiosity.title_problem(title, value):
+                    raise ValueError(bad)
+                raw_sp = c.get("surprise") or {}
+                naive_expr = str((raw_sp.get("naive") or {}).get("expr", ""))
+                naive = calc.evaluate(naive_expr, load)
+                if bad := curiosity.surprise_problem(naive, value, str(raw_sp.get("kind", "")), float(cur["min_gap_ratio"])):
+                    raise ValueError(bad)
+                sp = {"kind": raw_sp["kind"], "naive_expr": naive_expr, "naive_value": naive,
+                      "naive_says": str((raw_sp.get("naive") or {}).get("says", ""))[:120]}
             text = f"{th.get('label', '')} {th.get('kicker', '')}".lower()
             if any(re.search(p, text) for p in reviewer.BANNED + reviewer.ADVICE):
                 raise ValueError("banned or advice wording")
@@ -227,15 +248,16 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         if studio:
             for a in c.get("alt_titles") or []:
                 a = str(a).strip()
-                if a and a != title and a not in alts and not title_problem(a, value, con, past, video_id):
+                if a and a != title and a not in alts and not title_problem(a, value, con, past, video_id) \
+                        and not (cur["active"] and curiosity.title_problem(a, value)):
                     alts.append(a)
-        good.append({"alts": alts[:gate.get("studio_titles", 3) - 1], "index": i, "title": title, "promise": str(c.get("promise", ""))[:240], "name": name, "expr": str(key["expr"]),
+        good.append({"surprise": sp, "alts": alts[:gate.get("studio_titles", 3) - 1], "index": i, "title": title, "promise": str(c.get("promise", ""))[:240], "name": name, "expr": str(key["expr"]),
                      "decimals": dec, "value": value, "thumbnail": {"prefix": th.get("prefix", ""), "suffix": th.get("suffix", ""),
                                                                     "label": str(th["label"]), "kicker": str(th.get("kicker", ""))}})
     if dropped:
         log.warning(f"packaging candidates dropped: {dropped}", extra={"video_id": video_id})
     if not good:
-        if gate["mode"] == "enforce":
+        if gate["mode"] == "enforce" or cur["active"]:
             raise PlanRejected([f"packaging: no candidate met the hard rules ({'; '.join(dropped)[:300]})"])
         return None
     # title-first gate: every survivor gets a score; in shadow mode the model's pick stands and the scores are only kept
@@ -259,6 +281,8 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         chosen["scores"] = [{"title": g["title"], "score": g["score"], "passed": g["passed"]} for g in good]
         chosen["gate"] = gate["mode"]
     chosen["rejected_titles"] = [g["title"] for g in good if g is not chosen]
+    if cur["active"]:
+        chosen["curiosity"] = cur["version"]
     return chosen
 
 
@@ -267,6 +291,11 @@ def apply_packaging(plan: dict, pk: dict) -> None:
     plan["titles"][0] = pk["title"]
     plan["data_points"][pk["name"]] = {"expr": pk["expr"], "note": "key number promised by the title"}
     plan["packaging"] = {"title": pk["title"], "promise": pk["promise"], "key": pk["name"], "rejected_titles": pk["rejected_titles"]}
+    if pk.get("curiosity"):  # version boundary: the reviewer checks this plan by the curiosity rules
+        sp = pk["surprise"]
+        plan["data_points"][curiosity.NAIVE] = {"expr": sp["naive_expr"], "note": f"obvious measure: {sp['naive_says']}"[:200]}
+        plan["packaging"]["surprise"] = {"kind": sp["kind"], "naive": curiosity.NAIVE}
+        plan["curiosity"] = pk["curiosity"]
     if pk.get("scores"):
         plan["packaging"].update(scores=pk["scores"], gate=pk["gate"], rubric=packscore.RUBRIC)
     if plan.get("format") == "long" and pk.get("alts"):  # Studio title test: same promise, same key number, up to three wordings
@@ -302,7 +331,9 @@ def brief(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, p
         lines.append(learned)
     if fix := scorecard.planner_context(con, fmt, video_id):  # the one remedy under test; records this video as made under it
         lines.append(fix)
-    if pk:
+    if pk and pk.get("curiosity"):
+        lines.append(curiosity.brief(pk, fmt))
+    elif pk:
         n = reviewer.OPENING_LINES[fmt]
         lines.append(
             "Packaging was decided before this script and is fixed:\n"
@@ -378,7 +409,7 @@ def problems(plan: dict, con: sqlite3.Connection, data: dict) -> tuple[list[str]
         try:
             tl = frames.timeline(resolved, [len(line["say"].split()) * SECONDS_PER_WORD / float(line.get("speed", 1))
                                             for line in resolved["script"]])
-            out += reviewer.check_layout(resolved, tl, load) + reviewer.check_intro(filled, tl)
+            out += reviewer.check_layout(resolved, tl, load) + reviewer.check_intro(filled, tl) + curiosity.check(filled, tl)
         except Exception as e:  # noqa: BLE001
             out.append(f"a scene cannot be drawn: {type(e).__name__}: {e}")
     return out, filled
@@ -447,6 +478,7 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
             plan.pop("title_bar", None)
             plan.pop("topic_slot", None)  # exp008: set by the daily run, never by the model
             plan.pop("trend_id", None)
+            plan.pop("curiosity", None)  # stamped by code from the packaging step
             if long_cut:
                 plan["length_variant"] = "L"
             if pk:
@@ -482,7 +514,7 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
     raise PlanRejected(found)
 
 
-LOCKED = ("packaging", "thumbnail", "style_variant", "length_variant", "title_bar", "topic_slot", "trend_id", "occupation", "region")
+LOCKED = ("packaging", "curiosity", "thumbnail", "style_variant", "length_variant", "title_bar", "topic_slot", "trend_id", "occupation", "region")
 
 
 def revise(con: sqlite3.Connection, plan_path: str | Path, issues: list[str], *, client=None, data: dict | None = None,

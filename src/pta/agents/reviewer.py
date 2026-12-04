@@ -22,12 +22,12 @@ from ..adapters.datasets import store
 from ..core import config
 from ..core.hashing import sha256_file
 from ..render import audio, compose_ffmpeg, style, subtitles
-from . import editor, prechecks, producer
+from . import curiosity, editor, prechecks, producer
 
 # 2: title/thumbnail numbers traced, promise_kept. 3: unique_insight, repetition checks. 4: one fixed series.
 # 5: numbers_settled. 6: caption_sync measured on the voice track, description traced, editor pass (spelling,
 #    narration = caption, every claim sourced, frames looked at) required outside dev; intro_delivers.
-REVIEWER_VERSION = "8"  # 8: scene_values, data_period, text_hygiene (code checks, also run before rendering). 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
+REVIEWER_VERSION = "9"  # 9: curiosity (plans stamped with plan["curiosity"]: surprising finding, question title, plain first line, pre-tax wording). 8: scene_values, data_period, text_hygiene (code checks, also run before rendering). 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
 SYNC_WINDOW = 0.02     # seconds per loudness window on the voice track
 SYNC_ONSET = 0.20      # a caption may appear at most this long before its words start (0.30 until 2026-12-02; with captions
                        # on measured word starts the five videos made so far lead by 0.10 s at most)
@@ -465,7 +465,8 @@ def preflight(prep: dict) -> list[str]:
     lang = check_language(plan)
     found += [("banned_phrases", lang["banned"]), ("advice_language", lang["advice"]), ("fake_anecdote", lang["anecdote"]),
               ("packaging_numbers", check_packaging_numbers(raw)), ("promise_kept", check_promise(raw)),
-              ("intro_delivers", check_intro(raw, tl)), ("unique_insight", check_insight(raw))]
+              ("intro_delivers", check_intro(raw, tl)), ("unique_insight", check_insight(raw)),
+              ("curiosity", curiosity.check(raw, tl))]
     words = sum(len(line["say"].split()) for line in plan["script"])
     (wlo, whi), (lo, hi) = length_limits(plan)
     found.append(("word_count", [] if wlo <= words <= whi else [f"{words} words, expected {wlo}-{whi}"]))
@@ -543,6 +544,9 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
     add("intro_delivers", "quality", check_intro(raw, tl),
         f"promised number starts within {INTRO_SECONDS[fmt]:.0f}s" if raw.get("packaging") else "no packaging step recorded for this plan",
         None if raw.get("packaging") else "NA")
+    add("curiosity", "quality", curiosity.check(raw, tl),
+        f"rules {raw.get('curiosity')}: surprising finding against an obvious measure, question title, plain first line" if raw.get("curiosity") else
+        "plan made before the curiosity rules", None if raw.get("curiosity") else "NA")
     add("titles", "quality", (["A/B titles are identical"] if t[0].strip().lower() == t[1].strip().lower() else [])
         + [f"title is all caps: {x}" for x in t if x.isupper()], " | ".join(t))
 

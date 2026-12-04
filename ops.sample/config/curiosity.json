@@ -1,0 +1,7 @@
+{
+ "_comment": "Sample. Curiosity rules (pta.agents.curiosity): mode on = from `from` every new plan needs a surprising finding (flip or gap against an obvious measure, both computed and both shown), a question title that does not print the key number, a first spoken line without statistics wording, and no take-home/disposable wording unless tax is computed. The result still opens the video. Plans are stamped with `version`; the reviewer checks each plan by the rules it was made under. Production reads its own file from PTA_OPS_DIR.",
+ "mode": "off",
+ "version": "c1",
+ "from": null,
+ "min_gap_ratio": 1.5
+}
