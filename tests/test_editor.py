@@ -99,7 +99,7 @@ def test_editor_pass_reads_text_and_frames_and_gates_the_verdict(reviewed, con):
     r = run_review(reviewed, con, clean)
     c = by_name(r)
     assert r["verdict"] == "PASS", r["revision_requests"]
-    assert r["reviewer_version"] == "7" and c["caption_sync"]["result"] == "PASS" and c["caption_words"]["result"] == "PASS"
+    assert r["reviewer_version"] == "8" and c["caption_sync"]["result"] == "PASS" and c["caption_words"]["result"] == "PASS"
     assert all(c[n]["result"] == "PASS" for n, _ in reviewer.EDITOR_CHECKS.values())
     req = clean.requests[0]
     assert req["model"] == "claude-opus-5-5" and req["output_config"]["format"]["schema"] == editor.SCHEMA
