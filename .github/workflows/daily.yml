@@ -63,6 +63,7 @@ jobs:
   run:
     # Production (06:17 KST) needs PTA_AUTORUN=true. The publish checks only read, and run once the ops repository is set.
     if: github.event_name == 'workflow_dispatch' || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *') && vars.PTA_AUTORUN == 'true') || (github.event.schedule != '17 21 * * *' && github.event.schedule != '50 21 * * *' && vars.PTA_OPS_REPO != '')
+    environment: main-only   # 시크릿은 main 에서 도는 작업에만 (Settings → Environments)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
