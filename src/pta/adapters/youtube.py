@@ -163,6 +163,38 @@ class YouTube:
                 "upload_status": v["status"].get("uploadStatus"), "channel_id": v["snippet"].get("channelId"),
                 "title": v["snippet"].get("title")}
 
+    def audit(self, ids: list[str]) -> dict:
+        """Read-only visibility audit (videos.list + channels.list, 2 quota units): the fields that can keep a video out of feeds."""
+        q = urllib.parse.urlencode({"part": "status,snippet,contentDetails,statistics", "id": ",".join(ids[:50]), "maxResults": 50})
+        _, _, b = self._call("GET", f"{API}/videos?{q}")
+        vids = []
+        for v in json.loads(b).get("items", []):
+            st, sn, cd = v.get("status", {}), v.get("snippet", {}), v.get("contentDetails", {})
+            vids.append({"id": v["id"], "privacy": st.get("privacyStatus"), "publish_at": st.get("publishAt"),
+                         "upload_status": st.get("uploadStatus"), "rejection": st.get("rejectionReason"),
+                         "failure": st.get("failureReason"), "made_for_kids": st.get("madeForKids"),
+                         "self_declared_kids": st.get("selfDeclaredMadeForKids"), "license": st.get("license"),
+                         "embeddable": st.get("embeddable"), "public_stats": st.get("publicStatsViewable"),
+                         "synthetic": st.get("containsSyntheticMedia"), "published_at": sn.get("publishedAt"),
+                         "title": sn.get("title", ""), "category": sn.get("categoryId"),
+                         "lang": sn.get("defaultAudioLanguage"), "live": sn.get("liveBroadcastContent"),
+                         "tags": len(sn.get("tags", []) or []), "desc_len": len(sn.get("description", "")),
+                         "desc_links": len(re.findall(r"https?://", sn.get("description", ""))),
+                         "desc_hashtags": re.findall(r"#\w+", sn.get("description", ""))[:6],
+                         "title_hashtags": re.findall(r"#\w+", sn.get("title", "")),
+                         "duration_s": iso_duration(cd.get("duration", "")), "definition": cd.get("definition"),
+                         "region_block": cd.get("regionRestriction"), "rating": cd.get("contentRating"),
+                         "views": int(v.get("statistics", {}).get("viewCount", 0) or 0)})
+        _, _, cb = self._call("GET", f"{API}/channels?part=status,snippet,brandingSettings,statistics&mine=true")
+        ch = (json.loads(cb).get("items") or [{}])[0]
+        cs, csn = ch.get("status", {}), ch.get("snippet", {})
+        channel = {"made_for_kids": cs.get("madeForKids"), "self_declared_kids": cs.get("selfDeclaredMadeForKids"),
+                   "privacy": cs.get("privacyStatus"), "long_uploads": cs.get("longUploadsStatus"),
+                   "country": csn.get("country"), "default_language": csn.get("defaultLanguage"),
+                   "keywords_set": bool(ch.get("brandingSettings", {}).get("channel", {}).get("keywords")),
+                   "videos": ch.get("statistics", {}).get("videoCount"), "subs_hidden": ch.get("statistics", {}).get("hiddenSubscriberCount")}
+        return {"videos": vids, "channel": channel}
+
     def delete_video(self, video_id: str) -> None:
         """videos.delete (50 units). Cannot be undone; the publisher decides what may be deleted."""
         self._call("DELETE", f"{API}/videos?id={urllib.parse.quote(video_id)}", ok=(200, 204))
