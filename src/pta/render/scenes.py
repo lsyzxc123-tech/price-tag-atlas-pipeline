@@ -11,7 +11,7 @@ from typing import Callable
 from PIL import Image, ImageDraw
 
 from ..calc import pct_change, shift_month
-from .style import (COLORS, CREAM, DKGREEN, GREEN, GRID, INK, MUTED, RED, SOFT, SS, Canvas, back, ease,
+from .style import (COLORS, SHADOW, CREAM, DKGREEN, GREEN, GRID, INK, MUTED, RED, SOFT, SS, Canvas, back, ease,
                     font, lerp, mix)
 
 Ctx = dict  # {"load": Callable[[str], Series]}
@@ -44,7 +44,11 @@ def bill(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     x0, y0 = cx - w / 2, cy - h / 2
     torn = bite > 0 and lt >= at  # the bill is whole until the moment the lost part tears off
     cut = x0 + w * (1 - bite) if torn else x0 + w
+    c.rect(x0, y0 + 14, cut, y0 + h + 14, fill=SHADOW, rad=22)  # paper-cut shadow
     c.rect(x0, y0, cut, y0 + h, fill=GREEN, rad=22)
+    for k in range(1, 8):  # fine engraved lines, like a real note
+        yy = y0 + 16 + k * (h - 32) / 8
+        c.line([(x0 + 150 * sc, yy), (min(cut - 30, x0 + w - 150 * sc), yy)], mix(GREEN, DKGREEN, 0.28), 2)
     c.rect(x0 + 16, y0 + 16, cut - 16, y0 + h - 16, outline=DKGREEN, width=4, rad=14)
     if cx - w * 0.12 + 110 * sc < cut - 16:  # the seal, if that part of the bill is still there
         c.ring(cx - w * 0.12, cy, 110 * sc, DKGREEN, 6)
@@ -109,6 +113,7 @@ def unit_grid(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
                 p = ease(fp * 1.6 - (base - 1 - k) / fade * 0.6)
                 c.rect(x + o, y + o, x + o + g, y + o + g, fill=mix(GREEN, CREAM, p), outline=mix(GREEN, MUTED, p), width=3, rad=8)
             else:
+                c.rect(x + o, y + o + 4, x + o + g, y + o + g + 4, fill=SHADOW, rad=8)
                 c.rect(x + o, y + o, x + o + g, y + o + g, fill=GREEN, rad=8)
         else:
             a = back((rp * add - (k - base)) / 2.5) if rp > 0 else 0
@@ -116,6 +121,7 @@ def unit_grid(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
                 continue
             g = size * min(a, 1.15)
             o = (size - g) / 2
+            c.rect(x + o, y + o + 4, x + o + g, y + o + g + 4, fill=SHADOW, rad=8)
             c.rect(x + o, y + o, x + o + g, y + o + g, fill=RED, rad=8)
     bottom = y0 + ((total - 1) // 10 + 1) * pitch
     ctr = sp.get("counter")
@@ -174,6 +180,8 @@ def bar_compare(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         length = full * v / vmax * p
         colr = _col(b.get("color"))
         c.text(120, y, b["label"], lab, INK, "Bold", "lm")
+        c.rect(120, y + by, 120 + full, y + by + bh, fill=mix(CREAM, GRID, 0.7), rad=16)  # track: shows how far the bar could go
+        c.rect(120, y + by + 8, 120 + max(length, 1), y + by + bh + 8, fill=SHADOW, rad=16)
         c.rect(120, y + by, 120 + max(length, 1), y + by + bh, fill=colr, rad=16)
         if p > 0.05:
             label = _fmt(fmt, v * p)
@@ -237,6 +245,7 @@ def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     shown = ser[:n]
     pts = [(X(ym), Y(v)) for ym, v in shown]
     hl = sp.get("hl_from")
+    c.poly(pts + [(pts[-1][0], y1), (pts[0][0], y1)], mix(CREAM, RED if hl else INK, 0.07))  # soft area under the line
     if hl:
         a = [q for q, (ym, _) in zip(pts, shown) if ym <= hl]
         b = [q for q, (ym, _) in zip(pts, shown) if ym >= hl]
@@ -282,7 +291,17 @@ def big_number(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     size = min(290, 290 * 940 / max(font(290 * SS).getlength(final) / SS, 1))
     c.text(c.cx, 820, label, size * back(lt / 0.3), _col(sp.get("color"), RED))
     if sp.get("sub") and lt > min(1.0, dur * 0.35):
-        c.text(c.cx, 1030, sp["sub"], _fit(sp["sub"], 58, "Bold"), INK, "Bold")
+        a = ease((lt - min(1.0, dur * 0.35)) / 0.3)
+        size = _fit(sp["sub"], 58, "Bold", max_w=840)
+        tw = font(size * SS, "Bold").getlength(sp["sub"]) / SS
+        px, py = 44, 20 + size * 0.5
+        c.rect(c.cx - tw / 2 - px + 4, 1070 - py + 8, c.cx + tw / 2 + px + 4, 1070 + py + 8, fill=SHADOW, rad=26)
+        c.rect(c.cx - tw / 2 - px, 1070 - py, c.cx + tw / 2 + px, 1070 + py, fill=INK, rad=26)  # badge: the takeaway in a pill
+        c.text(c.cx, 1070, sp["sub"], size, mix(INK, CREAM, a), "Bold")
+    ul = ease((lt - 0.25) / 0.45)  # a stroke under the number, drawn left to right
+    if ul > 0 and label:
+        half = min(470, font(size * SS).getlength(label) / SS / 2)
+        c.line([(c.cx - half, 972), (c.cx - half + 2 * half * ul, 972)], INK, 8)
 
 
 def big_number_events(sp: dict, dur: float) -> list[dict]:

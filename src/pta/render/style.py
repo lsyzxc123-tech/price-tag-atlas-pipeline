@@ -16,7 +16,7 @@ PRESET = "paper_editorial"
 # Motion variants for the first style experiment (exp001-short-style). A is the approved look and the default.
 # B keeps colours, type and layout and only moves more: a zoom-out on the opening line, harder cuts, faster drift.
 VARIANTS = {"A": {"punch": 0.06, "drift": 0.035, "open": 0.0}, "B": {"punch": 0.11, "drift": 0.06, "open": 0.12}}
-PRESET_VERSION = "8"  # 8: shorts can carry a fixed title band at the top (plan["title_bar"]); nothing else moves. 7: captions come up on the measured start of their first word. 6: captions timed on the voice's own clock (silences taken out), so none starts or sits in a silence. 5: the source line wraps inside its column. 4: captions never start inside a breath, the bill keeps the lost amount marked. 3: mobile legibility (larger type, darker labels, captions nearer the chart), numbers settle before the cut
+PRESET_VERSION = "9"  # 9: dot-grid paper, ink badge for the big-number sub line; depth polish, no layout change (paper vignette, paper-cut shadows under bill/squares/bars, bar tracks, area under the line, red rule under the title band). 8: shorts can carry a fixed title band at the top (plan["title_bar"]); nothing else moves. 7: captions come up on the measured start of their first word. 6: captions timed on the voice's own clock (silences taken out), so none starts or sits in a silence. 5: the source line wraps inside its column. 4: captions never start inside a breath, the bill keeps the lost amount marked. 3: mobile legibility (larger type, darker labels, captions nearer the chart), numbers settle before the cut
 
 FPS = 30
 SS = 2  # supersampling factor
@@ -91,8 +91,18 @@ def mix(c1: tuple, c2: tuple, p: float) -> tuple:
 def _paper(w: int, h: int) -> Image.Image:
     rng = np.random.default_rng(7)  # fixed seed: the paper grain is part of the preset
     n = rng.normal(0, 4, (h * SS // 4, w * SS // 4))
-    arr = np.clip(np.array(CREAM)[None, None, :] + n[..., None], 0, 255).astype("uint8")
-    return Image.fromarray(arr).resize((w * SS, h * SS), Image.BILINEAR)
+    hh, ww = n.shape
+    yy, xx = np.mgrid[0:hh, 0:ww]
+    r2 = ((xx / ww - 0.5) ** 2 + (yy / hh - 0.46) ** 2) / 0.5  # 0 centre .. ~1 corner
+    vig = 1 - 0.075 * np.clip(r2, 0, 1) ** 1.3  # soft edge falloff: the page looks lit, not flat
+    base = np.array(CREAM)[None, None, :] * vig[..., None]
+    arr = np.clip(base + n[..., None], 0, 255).astype("uint8")
+    im = np.asarray(Image.fromarray(arr).resize((w * SS, h * SS), Image.BILINEAR)).astype(np.int16)
+    P = 60 * SS  # faint dot grid, like graph paper: says "data" without competing with the chart
+    yy, xx = np.mgrid[0:h * SS, 0:w * SS]
+    dot = ((xx % P - P / 2) ** 2 + (yy % P - P / 2) ** 2) < (2.2 * SS) ** 2
+    im[dot] -= 16
+    return Image.fromarray(np.clip(im, 0, 255).astype("uint8"))
 
 
 # Reviewer switch: when on, Canvas.text records any string drawn partly outside its canvas.
@@ -123,6 +133,10 @@ class Canvas:
         y0, y1 = y0 - self.oy, y1 - self.oy
         self.d.rounded_rectangle((x0 * SS, y0 * SS, x1 * SS, y1 * SS), radius=rad * SS, fill=fill,
                                  outline=outline, width=int(width * SS))
+
+    def poly(self, pts, fill):
+        if len(pts) > 2:
+            self.d.polygon([(x * SS, (y - self.oy) * SS) for x, y in pts], fill=fill)
 
     def line(self, pts, fill, width):
         self.d.line([(x * SS, (y - self.oy) * SS) for x, y in pts], fill=fill, width=int(width * SS), joint="curve")

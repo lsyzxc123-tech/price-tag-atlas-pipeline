@@ -362,11 +362,11 @@ def test_title_band_keeps_the_title_and_the_safe_zone(cpi, sample_plan):
     assert (band[:150] == np.array(style.INK)).all()  # empty above the rows
     assert (np.abs(band - np.array(style.CREAM)).sum(axis=2) < 30).any() and (np.abs(band - np.array(style.RED)).sum(axis=2) < 30).any()
     # nothing but paper where the frame was moved away from: under the bottom safe line and beside the smaller picture
-    paper = np.abs(a - np.array(style.CREAM)).sum(axis=2) < 60
+    paper = np.abs(a - np.array(style.CREAM)).sum(axis=2) < 140  # the paper has a soft vignette (preset 9)
     assert paper[style.SAFE_BOTTOM + 8:].all() and paper[style.TITLE_BAR_H:, :40].all()
     # the lowest text (the source line) is still above the bottom safe line
     def lowest(im):
-        ink = np.abs(np.asarray(im).astype(int) - np.array(style.CREAM)).sum(axis=2) > 120
+        ink = np.abs(np.asarray(im).astype(int) - np.array(style.CREAM)).sum(axis=2) > 220
         return int(np.where(ink.any(axis=1))[0].max())
     assert lowest(off) <= lowest(on) <= style.SAFE_BOTTOM
     long_title = {**plan, "title_bar": True, "titles": ["word " * 19 + "end", plan["titles"][1]]}
