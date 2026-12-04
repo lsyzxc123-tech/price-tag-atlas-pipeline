@@ -22,12 +22,12 @@ from ..adapters.datasets import store
 from ..core import config
 from ..core.hashing import sha256_file
 from ..render import audio, compose_ffmpeg, style, subtitles
-from . import editor, producer
+from . import editor, prechecks, producer
 
 # 2: title/thumbnail numbers traced, promise_kept. 3: unique_insight, repetition checks. 4: one fixed series.
 # 5: numbers_settled. 6: caption_sync measured on the voice track, description traced, editor pass (spelling,
 #    narration = caption, every claim sourced, frames looked at) required outside dev; intro_delivers.
-REVIEWER_VERSION = "7"  # 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
+REVIEWER_VERSION = "8"  # 8: scene_values, data_period, text_hygiene (code checks, also run before rendering). 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
 SYNC_WINDOW = 0.02     # seconds per loudness window on the voice track
 SYNC_ONSET = 0.20      # a caption may appear at most this long before its words start (0.30 until 2026-12-02; with captions
                        # on measured word starts the five videos made so far lead by 0.10 s at most)
@@ -471,6 +471,8 @@ def preflight(prep: dict) -> list[str]:
     found.append(("word_count", [] if wlo <= words <= whi else [f"{words} words, expected {wlo}-{whi}"]))
     found.append(("container", [] if lo <= tl["total"] <= hi else [f"duration {tl['total']:.1f}s outside {lo}-{hi}s"]))
     found.append(("numbers_settled", check_settled(plan, tl)))
+    found += [("scene_values", prechecks.scene_values(plan)), ("data_period", prechecks.data_period(plan, prep["data"])),
+              ("text_hygiene", prechecks.text_hygiene(plan))]
     found.append(("layout_overflow", check_layout(plan, tl, load)))
     cues = parse_srt(prep["srt"])
     found.append(("caption_sync", check_sync(cues, prep["tracks"]["voice"], audio.SR)[0]))
@@ -588,6 +590,9 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
     fr = compose_ffmpeg.freeze_spans(video, MAX_FREEZE[fmt])
     add("frozen_picture", "quality", [f"picture frozen {a:.1f}-{b:.1f}s" for a, b in fr], f"no still span over {MAX_FREEZE[fmt]}s")
     add("numbers_settled", "facts", check_settled(plan, tl), f"counted numbers hold their true value at least {NUMBER_HOLD}s")
+    add("scene_values", "facts", prechecks.scene_values(plan), "every counter ends on the value of its own scene")
+    add("data_period", "facts", prechecks.data_period(plan, cache), "months named in the script exist in the data; no unbroken-record claim over a gap")
+    add("text_hygiene", "quality", prechecks.text_hygiene(plan), "no placeholders, doubled words or unbalanced quotes in anything shown or said")
     add("layout_overflow", "quality", check_layout(plan, tl, cache.__getitem__), f"no clipped text in {3 * len(tl['starts'])} sampled frames")
     vp = out / "voice.wav"
     if vp.exists():
