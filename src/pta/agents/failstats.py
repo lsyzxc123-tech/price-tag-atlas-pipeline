@@ -6,20 +6,23 @@ five separate incidents. Read-only; no API calls.
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 import sqlite3
 
-from ..core import config
+from ..core import config, db
 from ..core.log import mask
 
 _CHECK = re.compile(r"(?:^|; )([a-z][a-z0-9_]+): ")
 REPEAT = 2  # a check that failed on this many different videos is a pattern
 
 
-def tally(con: sqlite3.Connection) -> list[dict]:
-    """One row per check, most videos first: {check, videos: [...], fails, last, example}."""
+def tally(con: sqlite3.Connection, since: str | None = None) -> list[dict]:
+    """One row per check, most videos first: {check, videos: [...], fails, last, example}.
+    `since`: only lessons made at or after this UTC 'YYYY-MM-DD HH:MM:SS' (the column's own format)."""
     rows: dict[str, dict] = {}
-    for r in con.execute("SELECT video_id, text, created_at FROM lessons WHERE kind='review_fail' ORDER BY id"):
+    for r in con.execute("SELECT video_id, text, created_at FROM lessons WHERE kind='review_fail' AND created_at >= ? ORDER BY id",
+                         (since or "",)):
         video_id, text, when = r[0], r[1], r[2]
         marks = list(_CHECK.finditer(text))
         for i, m in enumerate(marks):
@@ -33,11 +36,12 @@ def tally(con: sqlite3.Connection) -> list[dict]:
     return sorted(rows.values(), key=lambda x: (-len(x["videos"]), -x["fails"], x["check"]))
 
 
-def report(con: sqlite3.Connection) -> str:
-    rows = tally(con)
+def report(con: sqlite3.Connection, since: str | None = None) -> str:
+    rows = tally(con, since)
+    title = "# Review fails" + (f" since {since} UTC" if since else "")
     if not rows:
-        return "# Review fails\n\nNo failed review recorded.\n"
-    out = ["# Review fails", "",
+        return f"{title}\n\nNo failed review recorded.\n"
+    out = [title, "",
            f"A check marked REPEAT failed on {REPEAT} or more different videos: fix the cause, not the video.", "",
            "| check | videos | fails | last (UTC) | latest example |", "|---|---|---|---|---|"]
     for x in rows:
@@ -52,3 +56,25 @@ def write(con: sqlite3.Connection) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(report(con))
     return str(path)
+
+
+WEEKLY_KEY, WEEK_DAYS = "failstats_last", 7
+
+
+def weekly(con: sqlite3.Connection, now: dt.datetime | None = None, force: bool = False) -> dict:
+    """Once a week: the last seven days of failed checks, written to data/review_fails_weekly.md. Returns
+    {"skipped": ...} when not due, else {"since", "checks": [{check, videos, fails}], "repeats": [check, ...]}.
+    A repeat (REPEAT videos or more in one week) is a cause to fix in the planner prompt or the code, not per video.
+    Read-only apart from the report file and one setting; no API call."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    last = db.get_setting(con, WEEKLY_KEY)
+    if last and not force and (now - dt.datetime.fromisoformat(last)).days < WEEK_DAYS:
+        return {"skipped": "not due yet"}
+    since = (now - dt.timedelta(days=WEEK_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    rows = tally(con, since)
+    path = config.DATA_DIR / "review_fails_weekly.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(report(con, since))
+    db.set_setting(con, WEEKLY_KEY, now.isoformat(timespec="seconds"))
+    return {"since": since, "checks": [{"check": x["check"], "videos": len(x["videos"]), "fails": x["fails"]} for x in rows[:6]],
+            "repeats": [x["check"] for x in rows if len(x["videos"]) >= REPEAT]}

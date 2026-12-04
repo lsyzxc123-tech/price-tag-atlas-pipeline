@@ -14,7 +14,7 @@ from ..adapters import claude_api, telegram, tts_kokoro
 from ..adapters.datasets import registry, store
 from ..core import budget, config, db
 from ..core.log import get_logger
-from . import analyst, benchmark, learner, planner, producer, publisher, reviewer, scorecard, tracker
+from . import analyst, benchmark, failstats, learner, planner, producer, publisher, reviewer, scorecard, tracker
 
 log = get_logger("daily")
 
@@ -196,6 +196,13 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
             step("scorecard", **card)
     except Exception as e:  # noqa: BLE001
         step("scorecard", error=f"{type(e).__name__}: {e}"[:200])
+
+    try:  # weekly: which checks turned videos back this week; code only, never blocks the video
+        f = failstats.weekly(con, now)
+        if "skipped" not in f and f["checks"]:
+            step("failstats", **f)
+    except Exception as e:  # noqa: BLE001
+        step("failstats", error=f"{type(e).__name__}: {e}"[:200])
 
     try:
         analyst.register_experiments(con)
