@@ -131,7 +131,7 @@ def test_plan_that_breaks_the_promise_is_sent_back(con, cpi, sample_plan, plans_
     bad["script"][1]["facts"] = ["bill"]
     c = FakeClient([candidates(), json.dumps(bad), json.dumps(new_plan(sample_plan))])
     planner.generate(con, client=c, data={"cpi_u": (cpi, META)})
-    assert "not stated in the first 2 lines" in c.requests[2]["messages"][-1]["content"]
+    assert "not stated in the first 2 lines" in str(c.requests[2]["messages"][-1]["content"])
 
 
 def test_long_form_gets_its_thumbnail_from_the_packaging():

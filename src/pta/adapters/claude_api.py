@@ -19,6 +19,10 @@ PRICES = {"claude-sonnet-5-5": (2.00, 10.00), "claude-haiku-5-5": (0.10, 0.50), 
 # the title decision and the script get the strongest Opus, plain summarising gets Haiku.
 STAGE_MODELS = {"packaging": "claude-opus-5-5", "script": "claude-opus-5-5", "summary": "claude-haiku-5-5",
                 "review": "claude-opus-5-5"}  # review: the editor pass that gates every upload
+# Cache price multipliers on the input price: a 5-minute write costs 1.25x; a read costs 0.05x on Opus 5.5 / Sonnet 5.5, 0.1x otherwise.
+CACHE_WRITE_X = 1.25
+CACHE_READ_X = {"claude-opus-5-5": 0.05, "claude-sonnet-5-5": 0.05}
+CACHE_READ_X_DEFAULT = 0.1
 IMAGE_TOKENS = 1600  # upper bound for one frame at the sizes the editor pass sends
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 NO_SERVER_FALLBACK = ("claude-haiku-5-5",)  # Haiku 5.5 refusals have no server-side fallback
@@ -57,7 +61,8 @@ def month_spent(con: sqlite3.Connection) -> float:
 def cost(model_id: str, usage) -> float:
     pin, pout = PRICES[model_id]
     g = lambda k: float(getattr(usage, k, 0) or 0)  # noqa: E731
-    tokens_in = g("input_tokens") + 1.25 * g("cache_creation_input_tokens") + 0.1 * g("cache_read_input_tokens")
+    read_x = CACHE_READ_X.get(model_id, CACHE_READ_X_DEFAULT)
+    tokens_in = g("input_tokens") + CACHE_WRITE_X * g("cache_creation_input_tokens") + read_x * g("cache_read_input_tokens")
     return (tokens_in * pin + g("output_tokens") * pout) / 1e6
 
 
@@ -73,6 +78,24 @@ def estimate(model_id: str, system: str, messages: list[dict], max_tokens: int) 
             else:  # text blocks, and SDK blocks of an earlier assistant turn sent back as they came
                 chars += len(str(b.get("text", b) if isinstance(b, dict) else b))
     return ((chars / 3 + images * IMAGE_TOKENS) * pin + max_tokens * pout) / 1e6
+
+
+def with_cache(system: str, messages: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Prompt caching: mark the system prompt and, in a revision loop (2+ messages), the last plain-dict content block of the last message as cache breakpoints
+    (2 of the 4 allowed). The caller's messages are not changed. A prefix under the model's minimum is simply not cached."""
+    sys_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+    if len(messages) < 2 or not isinstance(messages[-1], dict):  # a lone first message is not re-sent, so only the system prompt is marked
+        return sys_blocks, messages
+    last = messages[-1]
+    content = last["content"]
+    if isinstance(content, str):
+        blocks = [{"type": "text", "text": content}]
+    else:
+        blocks = list(content)
+    if not blocks or not isinstance(blocks[-1], dict) or blocks[-1].get("type") not in ("text", "image", "tool_result"):
+        return sys_blocks, messages
+    blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
+    return sys_blocks, messages[:-1] + [{**last, "content": blocks}]
 
 
 def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_tokens: int = 16000,
@@ -92,7 +115,8 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
     budget.check(con, est, video_id)
     if month_spent(con) + est > config.CAP_LLM_MONTH:
         raise budget.BudgetExceeded(f"Claude API monthly cap: {month_spent(con):.2f}+{est:.2f} > {config.CAP_LLM_MONTH}")
-    kw = dict(model=model_id, max_tokens=max_tokens, system=system, messages=messages,
+    sys_blocks, msgs = with_cache(system, messages)
+    kw = dict(model=model_id, max_tokens=max_tokens, system=sys_blocks, messages=msgs,
               thinking={"type": "adaptive"}, output_config={"effort": effort})
     if schema:
         kw["output_config"]["format"] = {"type": "json_schema", "schema": schema}

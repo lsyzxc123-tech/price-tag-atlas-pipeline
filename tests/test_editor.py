@@ -257,7 +257,7 @@ def test_editor_reads_the_plan_before_rendering_and_sends_it_back(con, cpi, samp
     c = FakeClient([good, json.dumps({"issues": [issue]}), good, json.dumps({"issues": []})])
     plan = planner.generate(con, client=c, data={"cpi_u": (cpi, META)}, env="test", save=False)
     assert plan["script"] and len(c.requests) == 4
-    assert "most renters" in c.requests[2]["messages"][-1]["content"]          # the finding went back to the writer
+    assert "most renters" in str(c.requests[2]["messages"][-1]["content"])          # the finding went back to the writer
     assert not any(b.get("type") == "image" for b in c.requests[1]["messages"][0]["content"])  # text only
     # dev does not pay for the pass; an editor that cannot run does not reject the plan (the reviewer still gates the render)
     c = FakeClient([good])

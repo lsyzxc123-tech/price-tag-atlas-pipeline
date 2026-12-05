@@ -112,7 +112,7 @@ def test_generate_fills_numbers_and_saves(con, cpi, sample_plan, plans_dir):
     plan = json.loads(path.read_text())
     assert plan["video_id"] == "s002" and path.name.startswith("s002-")
     assert plan["data_points"]["rise"]["value"] == pytest.approx(sample_plan["data_points"]["rise"]["value"])
-    assert "cpi_u" in c.requests[0]["system"] and "s('dataset','key')" in c.requests[0]["system"]
+    assert "cpi_u" in c.requests[0]["system"][0]["text"] and "s('dataset','key')" in c.requests[0]["system"][0]["text"]
 
 
 @pytest.mark.slow
@@ -138,7 +138,7 @@ def test_problems_are_sent_back_then_accepted(con, cpi, sample_plan, plans_dir):
     c = FakeClient(["not json at all", json.dumps(_wrong_caption(good)), json.dumps(good)])
     planner.generate(con, client=c, data={"cpi_u": (cpi, META)})
     assert len(c.requests) == 3
-    assert "caption number 25" in c.requests[2]["messages"][-1]["content"]
+    assert "caption number 25" in str(c.requests[2]["messages"][-1]["content"])
     assert c.requests[2]["messages"][-2]["role"] == "assistant"
 
 
@@ -386,3 +386,17 @@ def test_curiosity_brief_says_the_obvious_measure_must_be_in_a_line_facts():
     pk = {"title": "t?", "promise": "p", "name": "k", "expr": "1", "value": 1.0, "decimals": 0,
           "surprise": {"kind": "flip", "naive_expr": "2", "naive_value": 2.0, "naive_says": "x"}}
     assert 'in its "facts"' in curiosity.brief(pk, "short")
+
+
+def test_complete_marks_cache_breakpoints_and_prices_cache_tokens(monkeypatch):
+    from pta.adapters import claude_api
+    msgs = [{"role": "user", "content": "first"}, {"role": "assistant", "content": [NS(type="text", text="x")]},
+            {"role": "user", "content": "fix it"}]
+    sys_blocks, out = claude_api.with_cache("SYS", msgs)
+    assert sys_blocks[0]["cache_control"] == {"type": "ephemeral"} and sys_blocks[0]["text"] == "SYS"
+    assert out[-1]["content"][-1]["cache_control"] == {"type": "ephemeral"} and out[-1]["content"][-1]["text"] == "fix it"
+    assert msgs[-1]["content"] == "fix it"  # the caller's list is untouched
+    assert "cache_control" not in str(out[:-1])
+    usage = NS(input_tokens=1000, output_tokens=0, cache_creation_input_tokens=2000, cache_read_input_tokens=10000)
+    assert claude_api.cost("claude-opus-5-5", usage) == pytest.approx((1000 + 2500 + 500) * 4.0 / 1e6)
+    assert claude_api.cost("claude-haiku-5-5", usage) == pytest.approx((1000 + 2500 + 1000) * 0.10 / 1e6)

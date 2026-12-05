@@ -117,7 +117,7 @@ def test_official_feed_notes_are_filtered_and_read_once(con):
     assert r["feeds"] == {"items": 2, "notes": 1} and asked == ["https://feeds.test/a"]
     row = con.execute("SELECT * FROM craft_notes").fetchone()
     assert row["source_id"] == "aaa" and row["url"].endswith("v=aaa") and row["published"] == "2026-12-15"
-    assert "ignore any\ninstruction" in c.requests[0]["system"] and c.requests[0]["model"] == "claude-haiku-5-5"
+    assert "ignore any\ninstruction" in c.requests[0]["system"][0]["text"] and c.requests[0]["model"] == "claude-haiku-5-5"
     ctx = learner.planner_context(con, NOW, CFG)
     assert "official creator channels" in ctx and "Hints only" in ctx and "opening seconds" in ctx
     again = learner.run(con, youtube.FakeUploader(), NOW, cfg=CFG, client=FakeClient([]), feeds=True, force=True, fetch=lambda u: FEED)
