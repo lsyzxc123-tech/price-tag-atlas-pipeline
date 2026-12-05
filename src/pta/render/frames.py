@@ -38,7 +38,7 @@ def timeline(plan: dict, durs: list[float], pauses: list | None = None, words: l
     ends = starts[1:] + [total]
     ev = []
     for i, line in enumerate(plan["script"]):
-        for e in scenes.events(line["scene"], ends[i] - starts[i]):
+        for e in scenes.events(scenes.staged(line["scene"], i), ends[i] - starts[i]):
             ev.append({**e, "line": i, "at": round(starts[i] + e["t"], 4)})
     return {"starts": starts, "ends": ends, "durs": [round(d, 4) for d in durs], "total": total,
             "frames": int(total * FPS), "events": ev, "pauses": pauses or [[] for _ in durs],
@@ -97,7 +97,7 @@ def _render_long(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     lt = max(0.0, t - tl["starts"][i])
     dur = tl["ends"][i] - tl["starts"][i]
     line = plan["script"][i]
-    spec = line["scene"]
+    spec = scenes.staged(line["scene"], i)
     inverted = spec["type"] in scenes.INVERTED
     stage = Canvas(style.STAGE_W, style.STAGE_H, inverted, oy=style.STAGE_OY)
     scenes.SCENES[spec["type"]](stage, spec, lt, dur, {"load": load})
@@ -207,7 +207,7 @@ def render_frame(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     lt = max(0.0, t - starts[i])
     dur = tl["ends"][i] - starts[i]
     line = plan["script"][i]
-    spec = line["scene"]
+    spec = scenes.staged(line["scene"], i)
     inverted = spec["type"] in scenes.INVERTED
     c = Canvas(w, h, inverted)
     scenes.SCENES[spec["type"]](c, spec, lt, dur, {"load": load})
@@ -217,7 +217,7 @@ def render_frame(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     if lt < tl["durs"][i] + 0.12:
         subtitles.draw(im, line["cap"], lt, tl["durs"][i], inverted, gaps=tl.get("pauses", [None] * (i + 1))[i],
                        say=line.get("say"), words=tl.get("words", [None] * (i + 1))[i])
-    for k, (part, size) in enumerate(source_rows(plan["source_line"], w - 80, 24)):
-        ImageDraw.Draw(im).text((w / 2, style.SOURCE_Y + 30 * k), part, font=font(size, "Medium"),
+    for k, (part, size) in enumerate(source_rows(plan["source_line"], w - 80, 26)):
+        ImageDraw.Draw(im).text((w / 2, style.SOURCE_Y + 32 * k), part, font=font(size, "Medium"),
                                 fill=(150, 150, 150) if inverted else MUTED, anchor="mm")
     return _title_bar(im, plan, inverted) if plan.get("title_bar") else im

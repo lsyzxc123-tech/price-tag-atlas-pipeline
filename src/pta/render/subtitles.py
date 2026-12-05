@@ -12,15 +12,52 @@ from . import style
 from .style import CREAM, INK, RED, SHADOW, ease, font, lerp
 
 
+# Where a caption chunk breaks (preset 10). Chunks used to close every third word, so they ended mid-phrase ("Every
+# $100 a" / "in the New" / "York metro area"). Now each run of words between punctuation is split into chunks of at
+# most CAPTION_MAX_WORDS so that, as far as possible, no chunk ends on a word that needs the next one ("a", "the",
+# "of"), no name like "New York" is cut in two, and one-word chunks are rare. Timing still follows the spoken words.
+# A chunk ending on a word that points at the next one reads as cut off. Articles and possessives cost the most.
+WEAK_HARD = {"a", "an", "the", "every", "each", "its", "his", "her", "their", "your", "my", "our", "this", "that"}
+WEAK_SOFT = {"of", "to", "in", "on", "at", "by", "for", "from", "with", "and", "or", "but", "than", "as", "is", "are",
+             "was", "were", "be", "per", "more", "less", "about"}
+
+
+def _break_cost(words: list[str], k: int) -> float:
+    """Cost of a chunk boundary after words[k-1] (k < len(words))."""
+    a, b = words[k - 1], words[k]
+    cost = 3.0 if a.lower() in WEAK_HARD else 1.5 if a.lower() in WEAK_SOFT else 0.0
+    if a[:1].isupper() and b[:1].isupper() and k > 1:  # "New | York": one name (a sentence start is not)
+        cost += 4.0
+    return cost
+
+
+def _split(words: list[str]) -> list[list[str]]:
+    n, m = len(words), style.CAPTION_MAX_WORDS
+    best = [0.0] + [float("inf")] * n
+    back_at = [0] * (n + 1)
+    for e in range(1, n + 1):
+        for size in range(1, min(m, e) + 1):
+            s = e - size
+            alone = 0.4 if is_key(words[s]) else 3.5  # a number on its own is a punch, any other lone word a stutter
+            c = best[s] + {1: alone, 2: 0.4}.get(size, 0.0) + (_break_cost(words, e) if e < n else 0.0)
+            if c < best[e] - 1e-9:
+                best[e], back_at[e] = c, s
+    out, e = [], n
+    while e:
+        out.append(words[back_at[e]:e])
+        e = back_at[e]
+    return out[::-1]
+
+
 def chunks(cap: str) -> list[list[str]]:
     out, cur = [], []
     for w in cap.split():
         cur.append(w)
-        if len(cur) >= style.CAPTION_MAX_WORDS or w[-1] in ".?!,":
-            out.append(cur)
+        if w[-1] in ".?!,:;":
+            out += _split(cur)
             cur = []
     if cur:
-        out.append(cur)
+        out += _split(cur)
     return out
 
 

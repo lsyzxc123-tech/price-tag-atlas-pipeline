@@ -357,7 +357,7 @@ def check_settled(plan: dict, tl: dict) -> list[str]:
     errs = []
     for i, line in enumerate(plan["script"]):
         span = tl["ends"][i] - tl["starts"][i]
-        at = scenes.settle_time(line["scene"], span)
+        at = scenes.settle_time(scenes.staged(line["scene"], i), span)
         if at is not None and span - at < NUMBER_HOLD:
             errs.append(f"line {line.get('id', i)}: numbers settle at {at:.2f}s of a {span:.2f}s scene (need {NUMBER_HOLD}s hold)")
     return errs

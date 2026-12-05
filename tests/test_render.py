@@ -52,7 +52,7 @@ def test_caption_chunks_fit_mobile(sample_plan):
             assert len(text.split()) <= style.CAPTION_MAX_WORDS and len(text) <= style.CAPTION_MAX_CHARS
     assert subtitles.is_key("$23.") and subtitles.is_key("9.1%") and not subtitles.is_key("bill.")
     srt = subtitles.srt(sample_plan["script"][:2], [0.12, 2.5], [2.0, 1.8])
-    assert srt.startswith("1\n00:00:00,120 --> ") and "It still lost" in srt
+    assert srt.startswith("1\n00:00:00,120 --> ") and "It still lost\n" in srt
 
 
 def test_safe_zone():
@@ -119,10 +119,10 @@ def test_captions_follow_the_voice_across_breaths():
     t = subtitles.chunk_times(cap, 7.39, gaps)
     assert [c for _, _, c in t][:3] == ["Same job.", "Same truck.", "One city takes"]
     assert t[0][1] == pytest.approx(1.12) and t[1][1] == pytest.approx(2.383)  # held through the breath, next one on the voice
-    assert t[4][2] == "hours of driving," and t[4][1] == pytest.approx(5.396)
+    assert t[6][2] == "every month," and t[6][0] == pytest.approx(5.396)  # on the voice after the breath
     assert all(e > s for s, e, _ in t) and t[-1][1] == pytest.approx(7.39)
     plain = subtitles.chunk_times(cap, 7.39)
-    assert plain[1][1] == pytest.approx(1.72, abs=0.02)  # the old timing, still used when no pauses are known
+    assert plain[1][1] == pytest.approx(1.69, abs=0.02)  # the old timing (1.72 with the preset-9 chunks), still used when no pauses are known
     import numpy as np
     clip = np.concatenate([np.full(2400, 0.2), np.zeros(4800), np.full(2400, 0.2)])
     assert subtitles.pauses(clip, 24000) == [[pytest.approx(0.1, abs=0.01), pytest.approx(0.3, abs=0.01)]]
@@ -235,9 +235,9 @@ def test_captions_come_up_on_the_measured_word_starts():
     t = subtitles.chunk_times(CAP, 8.3, GAPS, SAY, WORDS)
     at = {text: s for s, _, text in t}
     assert at["17% sounds light."] == pytest.approx(0.823)      # "seventeen" (digits in the caption), on the voice coming back
-    assert at["It starts to"] == pytest.approx(3.131)           # 3.17 measured, 0.04 after the breath: on the voice coming back
-    assert at["look different once"] == pytest.approx(3.73)     # the caption that was 0.34 s early on 2026-12-01
-    assert at["you stop counting"] == pytest.approx(4.45)
+    assert at["It starts"] == pytest.approx(3.131)              # 3.17 measured, 0.04 after the breath: on the voice coming back
+    assert at["to look different"] == pytest.approx(3.62)       # the caption that was 0.34 s early on 2026-12-01 ("look" 3.73)
+    assert at["once you stop"] == pytest.approx(4.25)
     assert at["of work instead."] == pytest.approx(7.35)
     assert reviewer.check_sync(t, _tone(8.3, GAPS), 24000)[0] == []
     assert all(e > s for s, e, _ in t) and t[-1][1] == pytest.approx(8.3)
@@ -249,7 +249,7 @@ def test_numbers_written_as_digits_are_matched_to_the_spoken_words():
     cap = "New York leaves $14,454 more each year, about 17%."
     words = [0.0, 0.3, 0.6, 1.0, 1.5, 2.0, 2.3, 2.8, 3.4, 3.9, 4.2, 4.5, 5.0, 5.4, 5.9]
     t = subtitles.word_times(cap, 6.5, say, words)
-    assert [(round(s, 2), x) for s, _, x in t] == [(0.0, "New York leaves"), (1.0, "$14,454 more each"), (4.5, "year,"), (5.0, "about 17%.")]
+    assert [(round(s, 2), x) for s, _, x in t] == [(0.0, "New York leaves"), (1.0, "$14,454"), (3.9, "more each year,"), (5.0, "about 17%.")]
 
 
 def test_word_times_that_do_not_fit_fall_back_to_the_estimate():
@@ -279,7 +279,7 @@ def test_a_word_timed_just_inside_a_silence_was_said_before_it():
     gaps = [[1.743, 2.346], [4.392, 4.598]]
     t = subtitles.word_times(say, 5.24, say, words, gaps)
     at = {text: s for s, _, text in t}
-    assert at["it."] == pytest.approx(1.743 - subtitles.SNAP) and at["The difference is"] == pytest.approx(2.346)
+    assert at["to it."] == pytest.approx(1.613) and at["The difference"] == pytest.approx(2.346)
     assert at["every month."] == pytest.approx(4.598)
     from pta.agents import reviewer
     assert reviewer.check_sync(t, _tone(5.24, gaps), 24000)[0] == []
@@ -314,7 +314,30 @@ def test_timeline_and_subtitle_file_carry_the_word_times(tmp_path):
     tl = frames.timeline(plan, [8.3], [GAPS], [WORDS])
     assert tl["words"] == [WORDS] and frames.timeline(plan, [8.3], [GAPS])["words"] == [None]
     text = subtitles.srt(plan["script"], tl["starts"], tl["durs"], tl["pauses"], tl["words"])
-    assert "00:00:03,850 --> 00:00:04,570\nlook different once" in text  # 0.12 lead-in + 3.73
+    assert "00:00:03,740 --> 00:00:04,370\nto look different" in text  # 0.12 lead-in + 3.62
+
+
+def test_caption_chunks_do_not_end_mid_phrase():
+    """Preset 10: chunks used to close every third word ("Every $100 a" / "in the New" / "York metro area")."""
+    cut = lambda cap: [" ".join(c) for c in subtitles.chunks(cap)]
+    assert cut("Every $100 a median-pay LA retail salesperson earns.") == ["Every $100", "a median-pay LA", "retail salesperson earns."]
+    assert "the New York" in cut("Take a nurse on the median wage in the New York metro area.")
+    assert cut("It still lost $23.") == ["It still lost", "$23."]  # a number may stand alone, other words rarely
+    for cap in ("Out of every $100 a median-paid registered nurse in the New York metro area earns before tax,",
+                "Subtract them, and the smaller paycheck can come out ahead."):
+        for c in subtitles.chunks(cap):
+            assert 1 <= len(c) <= style.CAPTION_MAX_WORDS and c[-1].lower() not in subtitles.WEAK_HARD
+
+
+def test_opening_line_shows_its_result_sooner():
+    """Preset 10: the first line's entrance plays at OPEN_TEMPO, every other line as before; sounds move with it."""
+    from pta.render import scenes
+    bars = {"type": "bar_compare", "bars": [{"label": "A", "value": 3, "delay": 0}, {"label": "B", "value": 2, "delay": 1.6}]}
+    first, later = scenes.staged(bars, 0), scenes.staged(bars, 1)
+    assert later is bars and scenes.settle_time(first, 6.0) < 1.4 < scenes.settle_time(later, 6.0)
+    assert max(e["t"] for e in scenes.events(first, 6.0)) < max(e["t"] for e in scenes.events(later, 6.0))
+    big = {"type": "big_number", "value": 58}
+    assert scenes.settle_time(scenes.staged(big, 0), 5.0) < scenes.settle_time(big, 5.0)
 
 
 def test_digits_weigh_as_spoken_words():
