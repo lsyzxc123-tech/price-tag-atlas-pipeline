@@ -21,6 +21,7 @@ def _col(name: str | None, default=INK):
     return COLORS.get(name, default) if name else default
 
 
+NOTE_SIZE = 40  # notes and subs were 30-32 px: unreadable on a phone (preset 10)
 TITLE_FLOOR = 42  # titles shrink to fit, but never below a size a phone can show; longer ones fail the layout check
 
 
@@ -33,12 +34,32 @@ def _fmt(fmt: str, v: float) -> str:
     return fmt.format(v)
 
 
+# Opening tempo (preset 10). The first line of a video plays its entrance animations faster, so the result is on
+# screen within about a second instead of three to eight. Shorts-feed data (s004, 2026-12-05): 90.5% swiped away,
+# and the first picture stood still with no answer on it for 4-8 s. Only timing changes; what is drawn does not.
+OPEN_TEMPO = 0.45
+
+
+def staged(spec: dict, i: int) -> dict:
+    """The scene spec as it is drawn on line `i`: the opening line gets the opening tempo."""
+    return {**spec, "_open": True} if i == 0 else spec
+
+
+def _tempo(sp: dict) -> float:
+    return OPEN_TEMPO if sp.get("_open") else 1.0
+
+
+def _note(c: Canvas, y: float, text: str, colour=SOFT) -> None:
+    """A context note (base year, unit, 'for illustration'): readable on a phone, shrinks to fit, never clipped."""
+    c.text(c.cx, y, text, _fit(text, NOTE_SIZE, "SemiBold", max_w=940, floor=24), colour, "SemiBold")
+
+
 # ---------------------------------------------------------------- bill
 def bill(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     val = str(sp.get("value", "100"))
     bite = float(sp.get("bite_pct", 0)) / 100
-    at = float(sp.get("bite_at", 0.55))
-    sc = lerp(0.7, 1, back(lt / 0.35)) if sp.get("pop") else 1.0
+    at = float(sp.get("bite_at", 0.55)) * _tempo(sp)
+    sc = lerp(0.7, 1, back(lt / 0.35)) if sp.get("pop") and not sp.get("_open") else 1.0
     w, h = 820 * sc, 370 * sc
     cx, cy = c.cx, 800
     x0, y0 = cx - w / 2, cy - h / 2
@@ -72,15 +93,15 @@ def bill(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         piece = piece.rotate(-25 * fall, expand=True, resample=Image.BICUBIC)
         c.im.paste(piece, (int((cut + 12 + 40 * fall) * SS), int((y0 - c.oy + 1500 * fall ** 2) * SS)), piece)
     note = sp.get("note")
-    if note and lt > sp.get("note_at", 0.0):
-        a = ease((lt - sp.get("note_at", 0.0)) / 0.25)
-        c.text(cx, 1110, note, 32, mix(CREAM, MUTED, a), "SemiBold")
+    note_at = float(sp.get("note_at", 0.0)) * _tempo(sp)
+    if note and lt > note_at:
+        _note(c, 1110, note, mix(CREAM, SOFT, ease((lt - note_at) / 0.25)))
 
 
 def bill_events(sp: dict, dur: float) -> list[dict]:
     if not sp.get("bite_pct"):
         return []
-    at = float(sp.get("bite_at", 0.55))
+    at = float(sp.get("bite_at", 0.55)) * _tempo(sp)
     return [{"t": at, "sfx": "rip"}, {"t": at, "sfx": "thump", "gain": 0.5, "shake": 14}]
 
 
@@ -90,15 +111,16 @@ GRID_ADD_SECS, GRID_FADE_SECS = 1.1, 1.6
 
 def unit_grid(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     base, add, fade = int(sp.get("base", 100)), int(sp.get("add", 0)), int(sp.get("fade", 0))
-    rp = ease(lt / GRID_ADD_SECS) if add else 0.0
-    fp = ease((lt - float(sp.get("fade_delay", 0))) / GRID_FADE_SECS) if fade else 0.0
-    appear = ease(lt / 1.2) if sp.get("appear") else 1.0
+    k = _tempo(sp)
+    rp = ease(lt / (GRID_ADD_SECS * k)) if add else 0.0
+    fp = ease((lt - float(sp.get("fade_delay", 0)) * k) / (GRID_FADE_SECS * k)) if fade else 0.0
+    appear = ease(lt / (1.2 * k)) if sp.get("appear") else 1.0
     size, pitch = 47, 54
     x0, y0 = c.cx - (10 * pitch - 7) / 2, 390
     if sp.get("label"):
-        c.text(c.cx, 290, sp["label"], _fit(sp["label"], 54, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
-    if sp.get("note") and lt > 1.0:
-        c.text(c.cx, 350, sp["note"], 30, MUTED, "SemiBold")
+        c.text(c.cx, 280, sp["label"], _fit(sp["label"], 60, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+    if sp.get("note") and lt > 1.0 * k:
+        c.text(c.cx, 340, sp["note"], _fit(sp["note"], 36, "SemiBold", floor=24), SOFT, "SemiBold")
     total = base + add
     for k in range(total):
         row, col = divmod(k, 10)
@@ -131,16 +153,17 @@ def unit_grid(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         colr = RED if add and rp > 0.05 else GREEN
         c.text(c.cx, bottom + 90, f"{ctr.get('prefix', '')}{v:.0f}{ctr.get('suffix', '')}", 120, colr)
     if sp.get("sub") and (fp > 0.6 or not fade):
-        c.text(c.cx, bottom + 175, sp["sub"], 40, MUTED, "Bold")
+        c.text(c.cx, bottom + 180, sp["sub"], _fit(sp["sub"], 52, "Bold", floor=30), SOFT, "Bold")
 
 
 def unit_grid_events(sp: dict, dur: float) -> list[dict]:
     ev: list[dict] = []
+    k = _tempo(sp)
     if sp.get("add"):
         ev.append({"t": 0.0, "sfx": "thump", "gain": 0.6, "shake": 10})
-        ev.append({"t": 0.0, "sfx": "blips", "n": int(sp["add"]), "secs": GRID_ADD_SECS, "f0": 900, "df": 25})
+        ev.append({"t": 0.0, "sfx": "blips", "n": int(sp["add"]), "secs": GRID_ADD_SECS * k, "f0": 900, "df": 25})
     if sp.get("fade"):
-        ev.append({"t": float(sp.get("fade_delay", 0)), "sfx": "blips", "n": int(sp["fade"]), "secs": GRID_FADE_SECS, "f0": 700, "df": -12})
+        ev.append({"t": float(sp.get("fade_delay", 0)) * k, "sfx": "blips", "n": int(sp["fade"]), "secs": GRID_FADE_SECS * k, "f0": 700, "df": -12})
     return ev
 
 
@@ -154,14 +177,16 @@ def bar_timing(sp: dict, dur: float) -> tuple[list[float], float]:
 
     The first real short (s003) cut away while a bar was still counting, so a wrong number was on screen.
     """
-    delays = [float(b.get("delay", 0)) for b in sp["bars"]]
-    k = min(1.0, dur * BAR_SETTLE / (max(delays) + BAR_GROW))
-    return [d * k for d in delays], BAR_GROW * k
+    t = _tempo(sp)
+    delays = [float(b.get("delay", 0)) * t for b in sp["bars"]]
+    grow = BAR_GROW * t
+    k = min(1.0, dur * BAR_SETTLE / (max(delays) + grow))
+    return [d * k for d in delays], grow * k
 
 
 def bar_compare(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     title = sp.get("title", "")
-    c.text(c.cx, 390, title, _fit(title, 56, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
+    c.text(c.cx, 390, title, _fit(title, 62, "Bold", floor=TITLE_FLOOR), INK, "Bold")
     bars = sp["bars"]
     vmax = float(sp.get("max") or max(float(b["value"]) for b in bars))
     full = 840.0  # px for vmax
@@ -226,8 +251,9 @@ def _months(a: str, b: str) -> int:
 
 
 def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
-    c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 52, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
+    c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 58, "Bold", floor=TITLE_FLOOR), INK, "Bold")
     ser = _series(sp, ctx)
+    k = _tempo(sp)
     x0, x1, y0, y1 = 170, 940, 420, 1150
     ymin, ymax = sp["y"]
     fmt = sp.get("fmt", "{:.0f}")
@@ -236,11 +262,11 @@ def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     Y: Callable[[float], float] = lambda v: lerp(y1, y0, (v - ymin) / (ymax - ymin))
     for v in sp["ticks"]:
         c.line([(x0, Y(v)), (x1, Y(v))], GRID, 3)
-        c.text(x0 - 18, Y(v), _fmt(fmt, v), 30, MUTED, "SemiBold", "rm")
+        c.text(x0 - 18, Y(v), _fmt(fmt, v), 34, SOFT, "SemiBold", "rm")
     for yr in sp.get("xticks", []):
-        c.text(X(f"{yr}-01"), y1 + 40, f"'{str(yr)[2:]}", 30, MUTED, "SemiBold")
+        c.text(X(f"{yr}-01"), y1 + 42, f"'{str(yr)[2:]}", 34, SOFT, "SemiBold")
     start = float(sp.get("draw_from", 0.0))
-    p = start + (1 - start) * ease(lt / float(sp.get("draw_secs", 3.0)))
+    p = start + (1 - start) * ease(lt / (float(sp.get("draw_secs", 3.0)) * k))
     n = max(2, int(len(ser) * p))
     shown = ser[:n]
     pts = [(X(ym), Y(v)) for ym, v in shown]
@@ -259,15 +285,15 @@ def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     mark = sp.get("mark")
     if mark and shown[-1][0] >= mark["date"]:
         mv = dict(ser)[mark["date"]]
-        a = back((lt - float(mark["at"])) / 0.4)
+        a = back((lt - float(mark["at"]) * k) / 0.4)
         c.dot(X(mark["date"]), Y(mv), 18 * max(a, 0), RED)
         if a > 0:
             c.text(X(mark["date"]) + float(mark.get("dx", 0)), Y(mv) - 75 + float(mark.get("dy", 0)), mark["label"], 84 * min(a, 1.1), RED)
-        if mark.get("caption") and lt > float(mark["at"]) + 1.2:
+        if mark.get("caption") and lt > float(mark["at"]) * k + 1.2:
             c.text(c.cx, 1260, mark["caption"], 44, INK, "Black")
     call = sp.get("callout")
-    if call and lt > float(call["at"]):
-        a = back((lt - float(call["at"])) / 0.35)
+    if call and lt > float(call["at"]) * k:
+        a = back((lt - float(call["at"]) * k) / 0.35)
         size = 46 * min(a, 1.1)
         tw = font(46 * SS).getlength(call["text"]) / SS
         bx = float(call.get("x", 420))
@@ -277,21 +303,24 @@ def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
 
 def line_chart_events(sp: dict, dur: float) -> list[dict]:
     m = sp.get("mark")
-    return [{"t": float(m["at"]), "sfx": "thump", "gain": 0.7, "shake": 16}] if m else []
+    return [{"t": float(m["at"]) * _tempo(sp), "sfx": "thump", "gain": 0.7, "shake": 16}] if m else []
 
 
 # ---------------------------------------------------------------- big number
 def big_number(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     if sp.get("kicker"):
-        c.text(c.cx, 600, sp["kicker"], _fit(sp["kicker"], 62, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
-    count = min(0.9, dur * 0.4)  # the number has stopped moving well before the cut
-    v = float(sp["value"]) * (ease(lt / count) if sp.get("count", True) else 1.0)  # count=false: years, labels
+        c.text(c.cx, 600, sp["kicker"], _fit(sp["kicker"], 66, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+    count = _count_secs(sp, dur)  # the number has stopped moving well before the cut
+    counts = sp.get("count", True) and count > 0  # count=false: years, labels; the opening number does not count
+    v = float(sp["value"]) * (ease(lt / count) if counts else 1.0)  # (a "+$0" first frame says nothing, or worse)
     label = _fmt(sp.get("fmt", "{:.0f}"), v)
     final = _fmt(sp.get("fmt", "{:.0f}"), float(sp["value"]))
     size = min(290, 290 * 940 / max(font(290 * SS).getlength(final) / SS, 1))
-    c.text(c.cx, 820, label, size * back(lt / 0.3), _col(sp.get("color"), RED))
-    if sp.get("sub") and lt > min(1.0, dur * 0.35):
-        a = ease((lt - min(1.0, dur * 0.35)) / 0.3)
+    pop = lerp(0.8, 1, back(lt / 0.2)) if sp.get("_open") else back(lt / 0.3)  # opening: the number is there from frame one
+    c.text(c.cx, 820, label, size * pop, _col(sp.get("color"), RED))
+    sub_at = min(1.0, dur * 0.35) * _tempo(sp)
+    if sp.get("sub") and lt > sub_at:
+        a = ease((lt - sub_at) / 0.3)
         size = _fit(sp["sub"], 58, "Bold", max_w=840)
         tw = font(size * SS, "Bold").getlength(sp["sub"]) / SS
         px, py = 44, 20 + size * 0.5
@@ -304,10 +333,15 @@ def big_number(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         c.line([(c.cx - half, 972), (c.cx - half + 2 * half * ul, 972)], INK, 8)
 
 
+def _count_secs(sp: dict, dur: float) -> float:
+    """Seconds the number counts up for. The opening line shows its true number from frame one (0)."""
+    return 0.0 if sp.get("_open") else min(0.9, dur * 0.4)
+
+
 def big_number_events(sp: dict, dur: float) -> list[dict]:
     ev = [{"t": 0.0, "sfx": "thump", "gain": 0.7, "shake": 16}]
     if sp.get("count", True):  # chime when the count-up stops on the real value
-        ev.append({"t": min(0.9, dur * 0.4), "sfx": "chime", "gain": 0.9, "step": 2})
+        ev.append({"t": _count_secs(sp, dur), "sfx": "chime", "gain": 0.9, "step": 2})
     return ev
 
 
@@ -326,16 +360,16 @@ def rehook_events(sp: dict, dur: float) -> list[dict]:
 
 # ---------------------------------------------------------------- stack bar (paycheck split)
 def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
-    c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 54, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
+    c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 60, "Bold", floor=TITLE_FLOOR), INK, "Bold")
     fmt = sp.get("fmt", "${:,.0f}")
     total = float(sp["total"]["value"])
     x0, x1, y0, y1 = 120, 960, 520, 660
-    c.text(x0, 440, sp["total"]["label"], 40, INK, "Bold", "lm")
+    c.text(x0, 440, sp["total"]["label"], 46, INK, "Bold", "lm")
     c.text(x1, 440, _fmt(fmt, total), 56, INK, "Black", "rm")
     c.rect(x0, y0, x1, y1, fill=GRID, rad=18)
     x = x0
     for k, part in enumerate(sp["parts"]):
-        p = ease((lt - float(part.get("delay", 0.4 + 0.9 * k))) / 0.8)
+        p = ease((lt - _part_delay(sp, part, k)) / (0.8 * _tempo(sp)))
         v = float(part["value"])
         w = (x1 - x0) * v / total
         colr = _col(part.get("color"), RED if k == 0 else INK)
@@ -344,17 +378,21 @@ def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
             ry = 770 + k * 150
             a = back(p)
             c.rect(x0, ry - 22, x0 + 44, ry + 22, fill=colr, rad=8)
-            c.text(x0 + 66, ry, part["label"], 42, INK, "Bold", "lm")
+            c.text(x0 + 66, ry, part["label"], 46, INK, "Bold", "lm")
             c.text(x1, ry, _fmt(fmt, v * p), 64 * min(a, 1.08), colr, "Black", "rm")
             if part.get("share"):
-                c.text(x1, ry + 58, f"{v / total * 100 * p:.0f}% of pay", 30, MUTED, "SemiBold", "rm")
+                c.text(x1, ry + 60, f"{v / total * 100 * p:.0f}% of pay", 36, SOFT, "SemiBold", "rm")
         x += w
-    if sp.get("note") and lt > float(sp.get("note_at", 2.5)):
-        c.text(c.cx, 1300, sp["note"], 30, MUTED, "SemiBold")
+    if sp.get("note") and lt > float(sp.get("note_at", 2.5)) * _tempo(sp):
+        _note(c, 1250, sp["note"])
+
+
+def _part_delay(sp: dict, part: dict, k: int) -> float:
+    return float(part.get("delay", 0.4 + 0.9 * k)) * _tempo(sp)
 
 
 def stack_bar_events(sp: dict, dur: float) -> list[dict]:
-    return [{"t": float(p.get("delay", 0.4 + 0.9 * k)), "sfx": "thump", "gain": 0.5}
+    return [{"t": _part_delay(sp, p, k), "sfx": "thump", "gain": 0.5}
             for k, p in enumerate(sp["parts"])]
 
 
@@ -362,8 +400,8 @@ def stack_bar_events(sp: dict, dur: float) -> list[dict]:
 def text_card(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     lines = sp["lines"]
     if sp.get("kicker"):
-        c.text(c.cx, 420, sp["kicker"], _fit(sp["kicker"], 50, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
-    step = float(sp.get("step", 0.9))
+        c.text(c.cx, 420, sp["kicker"], _fit(sp["kicker"], 56, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+    step = float(sp.get("step", 0.9)) * _tempo(sp)
     size = float(sp.get("size", 84))
     for k, s in enumerate(lines):
         a = back((lt - k * step) / 0.3)
@@ -375,7 +413,7 @@ def text_card(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
 
 
 def text_card_events(sp: dict, dur: float) -> list[dict]:
-    step = float(sp.get("step", 0.9))
+    step = float(sp.get("step", 0.9)) * _tempo(sp)
     return [{"t": k * step, "sfx": "thump", "gain": 0.45} for k in range(len(sp["lines"]))]
 
 
@@ -398,9 +436,9 @@ def settle_time(spec: dict, dur: float) -> float | None:
         delays, grow = bar_timing(spec, dur)
         return max(delays) + grow
     if ty == "big_number":
-        return min(0.9, dur * 0.4) if spec.get("count", True) else None
+        return _count_secs(spec, dur) if spec.get("count", True) else None
     if ty == "stack_bar":
-        return max(float(part.get("delay", 0.4 + 0.9 * k)) for k, part in enumerate(spec["parts"])) + 0.8
+        return max(_part_delay(spec, part, k) for k, part in enumerate(spec["parts"])) + 0.8 * _tempo(spec)
     return None
 
 

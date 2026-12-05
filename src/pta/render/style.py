@@ -16,7 +16,7 @@ PRESET = "paper_editorial"
 # Motion variants for the first style experiment (exp001-short-style). A is the approved look and the default.
 # B keeps colours, type and layout and only moves more: a zoom-out on the opening line, harder cuts, faster drift.
 VARIANTS = {"A": {"punch": 0.06, "drift": 0.035, "open": 0.0}, "B": {"punch": 0.11, "drift": 0.06, "open": 0.12}}
-PRESET_VERSION = "9"  # 9: dot-grid paper, ink badge for the big-number sub line; depth polish, no layout change (paper vignette, paper-cut shadows under bill/squares/bars, bar tracks, area under the line, red rule under the title band). 8: shorts can carry a fixed title band at the top (plan["title_bar"]); nothing else moves. 7: captions come up on the measured start of their first word. 6: captions timed on the voice's own clock (silences taken out), so none starts or sits in a silence. 5: the source line wraps inside its column. 4: captions never start inside a breath, the bill keeps the lost amount marked. 3: mobile legibility (larger type, darker labels, captions nearer the chart), numbers settle before the cut
+PRESET_VERSION = "10"  # 10: hook and phone legibility, same for every experiment arm: the opening line plays its entrance animations at 0.45x time (result on screen in about 1 s), an opening big number shows its true value from frame one (no count-up); chart titles and kickers in ink and larger, notes and subs 36-52 px (were 30-40), captions 100 px (were 88) and never end on a dangling "a/the/of"; source line 26 px. 9: dot-grid paper, ink badge for the big-number sub line; depth polish, no layout change (paper vignette, paper-cut shadows under bill/squares/bars, bar tracks, area under the line, red rule under the title band). 8: shorts can carry a fixed title band at the top (plan["title_bar"]); nothing else moves. 7: captions come up on the measured start of their first word. 6: captions timed on the voice's own clock (silences taken out), so none starts or sits in a silence. 5: the source line wraps inside its column. 4: captions never start inside a breath, the bill keeps the lost amount marked. 3: mobile legibility (larger type, darker labels, captions nearer the chart), numbers settle before the cut
 
 FPS = 30
 SS = 2  # supersampling factor
@@ -46,7 +46,7 @@ SHADOW = (205, 198, 186)
 COLORS = {"ink": INK, "accent": RED, "green": GREEN, "muted": MUTED, "cream": CREAM}
 
 CAPTION_Y = 1340  # close under the chart: one glance covers the number and the words
-CAPTION_SIZE = 88
+CAPTION_SIZE = 100
 CAPTION_MAX_W = 940
 CAPTION_MAX_WORDS = 3
 CAPTION_MAX_CHARS = 32
