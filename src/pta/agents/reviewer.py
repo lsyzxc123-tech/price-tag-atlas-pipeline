@@ -22,7 +22,7 @@ from ..adapters.datasets import store
 from ..core import config
 from ..core.hashing import sha256_file
 from ..render import audio, compose_ffmpeg, style, subtitles
-from . import curiosity, editor, legal, prechecks, producer
+from . import curiosity, editor, hookframe, legal, prechecks, producer
 
 # 2: title/thumbnail numbers traced, promise_kept. 3: unique_insight, repetition checks. 4: one fixed series.
 # 5: numbers_settled. 6: caption_sync measured on the voice track, description traced, editor pass (spelling,
@@ -357,7 +357,7 @@ def check_settled(plan: dict, tl: dict) -> list[str]:
     errs = []
     for i, line in enumerate(plan["script"]):
         span = tl["ends"][i] - tl["starts"][i]
-        at = scenes.settle_time(scenes.staged(line["scene"], i), span)
+        at = scenes.settle_time(scenes.staged(line["scene"], i, plan), span)
         if at is not None and span - at < NUMBER_HOLD:
             errs.append(f"line {line.get('id', i)}: numbers settle at {at:.2f}s of a {span:.2f}s scene (need {NUMBER_HOLD}s hold)")
     return errs
@@ -645,7 +645,7 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
     result = {"video_id": video_id, "version": manifest["version"], "verdict": verdict, "reviewer_version": REVIEWER_VERSION,
               "reviewed_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
               "video_sha256": sha, "plan_sha256": manifest["plan_sha256"],
-              "new_information": (raw.get("insight") or {}).get("text"), "checks": checks,
+              "new_information": (raw.get("insight") or {}).get("text"), "opening": hookframe.record(raw), "checks": checks,
               "revision_requests": [f"{c['name']}: {c['evidence']}" for c in fails]}
     if write:
         (out / "review.json").write_text(json.dumps(result, indent=1, ensure_ascii=False))

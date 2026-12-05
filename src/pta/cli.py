@@ -364,6 +364,15 @@ def cmd_fails(a) -> int:
     return 0
 
 
+def cmd_hooks(a) -> int:
+    """Opening-line frame tags of every script in the database (a record, not a check)."""
+    from .agents import hookframe
+    con = db.connect()
+    for r in con.execute("SELECT video_id, format, hook FROM scripts ORDER BY created_at, video_id"):
+        print(f"{r['video_id']}\t{r['format']}\t{','.join(hookframe.tags(r['hook']))}\t{r['hook']}")
+    return 0
+
+
 def cmd_thumbnail(a) -> int:
     from .render import thumbnail
     plan = planmod.load_raw(a.plan)
@@ -428,6 +437,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("verdict", help="first-metrics verdict: cause (script/design/topic/length) per video, what to decide next (no API cost)")
     s.add_argument("--send", action="store_true", help="also send the short version to Telegram")
     s.add_argument("--no-collect", action="store_true", help="read stored numbers only, no YouTube calls"); s.set_defaults(fn=cmd_verdict)
+    sub.add_parser("hooks", help="opening-line frame tags (vs/result/flip/question/stat_open/no_result) of every script; a record, not a check").set_defaults(fn=cmd_hooks)
     sub.add_parser("packscore", help="title-first gate: chosen-title scores against real 7-day numbers (no API cost)").set_defaults(fn=cmd_packscore)
     sub.add_parser("champions", help="experiments as champion vs challenger, and the share of uploads under test (no API cost)").set_defaults(fn=cmd_champions)
     s = sub.add_parser("audit", help="read-only check of the YouTube settings that can keep videos out of feeds")

@@ -6,6 +6,7 @@ the scene started. `events(spec, dur)` lists the moments that deserve a sound or
 """
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from PIL import Image, ImageDraw
@@ -40,9 +41,12 @@ def _fmt(fmt: str, v: float) -> str:
 OPEN_TEMPO = 0.45
 
 
-def staged(spec: dict, i: int) -> dict:
-    """The scene spec as it is drawn on line `i`: the opening line gets the opening tempo."""
-    return {**spec, "_open": True} if i == 0 else spec
+def staged(spec: dict, i: int, plan: dict | None = None) -> dict:
+    """The scene spec as it is drawn on line `i`: the opening line gets the opening tempo, and the opening of a
+    two-place comparison short is drawn as the VS scoreboard (preset 11, `vs_opening`)."""
+    if i != 0:
+        return spec
+    return {**(vs_opening(plan, spec) if plan is not None else spec), "_open": True}
 
 
 def _tempo(sp: dict) -> float:
@@ -396,6 +400,134 @@ def stack_bar_events(sp: dict, dur: float) -> list[dict]:
             for k, p in enumerate(sp["parts"])]
 
 
+# ---------------------------------------------------------------- VS scoreboard (opening of a two-place short)
+# Preset 11 (owner, 2026-12-06 KST). A short whose first line compares two places on one measure opens on both at once: two cards side by side, the true values from frame one, the winner marked and
+# the title's question under them. Same numbers as the bar chart it replaces; nothing new is stated.
+HIGHER_WINS = re.compile(r"\b(left|leftover|keeps?|kept|remains?|remaining|saves?|saved|spare)\b", re.I)
+WIN_AT = 0.5  # seconds (before the opening tempo) until the winner is marked
+
+
+def _sides(sp: dict) -> list[dict] | None:
+    bars = sp.get("bars") or []
+    if sp.get("type") != "bar_compare" or len(bars) != 2 or bars[0]["label"].strip().lower() == bars[1]["label"].strip().lower():
+        return None
+    return bars
+
+
+def better_of(sp: dict) -> str | None:
+    """"higher" or "lower" when the scene says which side is better off, else None (then no winner is marked).
+    A plan can say so with "better"; without it only titles about money left over count (higher is better there)."""
+    b = sp.get("better")
+    if b in ("higher", "lower"):
+        return b
+    return "higher" if HIGHER_WINS.search(sp.get("title", "")) else None
+
+
+def winner(sp: dict) -> int | None:
+    """Index of the side that is better off, or None (direction unknown, values not numbers yet, or a tie)."""
+    bars, b = _sides(sp) or sp.get("sides"), better_of(sp)
+    try:
+        a, c = float(bars[0]["value"]), float(bars[1]["value"])
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None
+    if b is None or a == c:
+        return None
+    return (0 if a > c else 1) if b == "higher" else (0 if a < c else 1)
+
+
+def question_of(title: str) -> str | None:
+    """The question the title asks (its last sentence ending in '?'), or None."""
+    parts = re.findall(r"[^.?!]*\?", title or "")
+    q = parts[-1].strip() if parts else ""
+    return q or None
+
+
+def rounds_of(plan: dict, labels: list[str]) -> list[dict]:
+    """Every two-bar comparison in the script between the same two places that says which side is better, in script
+    order, as rounds of the scoreboard. Only drawn when there are two or more (one round is the opening itself)."""
+    key = [x.strip().lower() for x in labels]
+    out, seen = [], set()
+    for line in plan["script"]:
+        sp = line["scene"]
+        sides = _sides(sp)
+        if not sides or [b["label"].strip().lower() for b in sides] != key or sp.get("better") not in ("higher", "lower"):
+            continue
+        w, label = winner(sp), sp.get("round") or sp.get("title", "")
+        vals = tuple(float(b["value"]) for b in sides) if w is not None else None
+        if w is not None and label.strip().lower() not in seen and vals not in seen:  # a comparison shown twice is one round
+            seen |= {label.strip().lower(), vals}
+            out.append({"label": label, "winner": w})
+    return out if len(out) >= 2 else []
+
+
+def vs_opening(plan: dict | None, spec: dict) -> dict:
+    """The opening scene as drawn: a VS scoreboard when the plan is a short whose first scene compares two places,
+    else the scene unchanged. The plan file keeps its own scene; only the picture changes (preset 11)."""
+    sides = _sides(spec)
+    if not plan or plan.get("format") != "short" or not sides:
+        return spec
+    q = None if plan.get("title_bar") else question_of((plan.get("titles") or [""])[0])  # the band already asks it
+    return {"type": "vs_board", "title": spec.get("title", ""), "fmt": spec.get("fmt", "{:.0f}"), "sides": sides,
+            "better": better_of(spec), "winner": winner(spec), "question": q,
+            "rounds": rounds_of(plan, [b["label"] for b in sides])}
+
+
+def _vs_win_at(sp: dict) -> float:
+    return WIN_AT * _tempo(sp)
+
+
+def vs_board(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
+    title = sp.get("title", "")
+    if title:
+        c.text(c.cx, 380, title, _fit(title, 56, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+    sides, fmt, win, rounds = sp["sides"], sp.get("fmt", "{:.0f}"), sp.get("winner"), sp.get("rounds") or []
+    pop = lerp(0.85, 1, back(lt / 0.2)) if sp.get("_open") else back(lt / 0.3)
+    marked = win is not None and lt >= _vs_win_at(sp)
+    a = back((lt - _vs_win_at(sp)) / 0.3) if marked else 0.0
+    score = [sum(r["winner"] == k for r in rounds) for k in (0, 1)] if rounds else None
+    y0, y1, gap = 460, 900, 36
+    cw = (c.w - 2 * 60 - gap) / 2
+    values = [_fmt(fmt, float(b["value"])) for b in sides]
+    inner = cw - 120  # clear of the VS seal that sits on the cards' inner edges
+    num = min(_fit(v, 120, "Black", max_w=inner) for v in values)  # one size for both: neither looks bigger by type
+    for k, b in enumerate(sides):
+        x0 = 60 + k * (cw + gap)
+        x1, mid = x0 + cw, x0 + cw / 2
+        won, lost = marked and win == k, marked and win != k
+        ink = RED if won else (mix(INK, MUTED, 0.5) if lost else INK)
+        c.rect(x0, y0 + 12, x1, y1 + 12, fill=SHADOW, rad=28)
+        c.rect(x0, y0, x1, y1, fill=CREAM, outline=RED if won else INK, width=10 if won else 5, rad=28)
+        c.text(mid, y0 + 80, b["label"], _fit(b["label"], 60, "Bold", max_w=inner, floor=30), INK, "Bold")
+        if score is not None:
+            c.text(mid, y0 + 190, str(score[k]), 110 * pop, ink, "Black")
+            c.text(mid, y0 + 300, values[k], min(72, num) * pop, ink, "Black")
+        else:
+            c.text(mid, y0 + 240, values[k], num * pop, ink, "Black")
+        if won:  # the winner's ribbon drops onto its card
+            tag = "WINS"
+            c.rect(mid - 110, y1 - 30 - 40 * min(a, 1.1), mid + 110, y1 + 50 - 40 * min(a, 1.1), fill=RED, rad=20)
+            c.text(mid, y1 + 10 - 40 * min(a, 1.1), tag, 52, CREAM, "Black")
+    c.dot(c.cx, (y0 + y1) / 2, 62, INK)  # VS seal where the two cards meet
+    c.text(c.cx, (y0 + y1) / 2, "VS", 54, CREAM, "Black")
+    y = y1 + 90
+    for r in rounds[:3]:  # round chips: the measure, a dot on the side that came out ahead
+        c.text(c.cx, y, r["label"], _fit(r["label"], 36, "SemiBold", max_w=640, floor=22), SOFT, "SemiBold")
+        for k, x in enumerate((140, c.w - 140)):
+            c.dot(x, y, 16, RED if r["winner"] == k else GRID)
+        y += 58
+    q = sp.get("question")
+    if q:
+        size = _fit(q, 64, "Black", max_w=960, floor=TITLE_FLOOR)
+        c.text(c.cx, max(y + 30, 1060), q, size, INK, "Black")
+
+
+def vs_board_events(sp: dict, dur: float) -> list[dict]:
+    ev = [{"t": 0.0, "sfx": "thump", "gain": 0.7, "shake": 12}]
+    if sp.get("winner") is not None:
+        ev.append({"t": _vs_win_at(sp), "sfx": "chime", "gain": 0.9, "step": 2})
+    return ev
+
+
 # ---------------------------------------------------------------- text card (steps, closing lines)
 def text_card(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     lines = sp["lines"]
@@ -419,12 +551,12 @@ def text_card_events(sp: dict, dur: float) -> list[dict]:
 
 SCENES: dict[str, Callable] = {
     "bill": bill, "unit_grid": unit_grid, "bar_compare": bar_compare, "line_chart": line_chart,
-    "big_number": big_number, "rehook": rehook, "stack_bar": stack_bar, "text_card": text_card,
+    "big_number": big_number, "rehook": rehook, "stack_bar": stack_bar, "text_card": text_card, "vs_board": vs_board,
 }
 EVENTS: dict[str, Callable] = {
     "bill": bill_events, "unit_grid": unit_grid_events, "bar_compare": bar_compare_events, "line_chart": line_chart_events,
     "big_number": big_number_events, "rehook": rehook_events, "stack_bar": stack_bar_events,
-    "text_card": text_card_events,
+    "text_card": text_card_events, "vs_board": vs_board_events,
 }
 INVERTED = {"rehook"}
 
@@ -437,6 +569,8 @@ def settle_time(spec: dict, dur: float) -> float | None:
         return max(delays) + grow
     if ty == "big_number":
         return _count_secs(spec, dur) if spec.get("count", True) else None
+    if ty == "vs_board":  # the winner's mark is the one thing that arrives late; it must hold like a number
+        return _vs_win_at(spec) + 0.3 if spec.get("winner") is not None else None
     if ty == "stack_bar":
         return max(_part_delay(spec, part, k) for k, part in enumerate(spec["parts"])) + 0.8 * _tempo(spec)
     return None
