@@ -12,6 +12,13 @@ if not OPS.is_absolute():
     OPS = ROOT / OPS
 
 
+def sample_config(name: str) -> dict:
+    """Fallback settings from ops.sample/config/<name>.json (no `_comment`). Real values live in the ops checkout."""
+    import json
+    d = json.loads((ROOT / "ops.sample" / "config" / f"{name}.json").read_text())
+    return {k: v for k, v in d.items() if not k.startswith("_")}
+
+
 def prompt(name: str, **values: str) -> str:
     """Text of OPS/prompts/<name>.md with {{key}} placeholders filled in."""
     text = (OPS / "prompts" / f"{name}.md").read_text().rstrip("\n")

@@ -27,7 +27,7 @@ from .. import plan as planmod
 from ..core import config
 
 PATH = config.OPS / "config" / "curiosity.json"
-DEFAULT = {"mode": "off", "version": None, "from": None, "min_gap_ratio": 1.5}
+DEFAULT = {"mode": "off", "version": None, "from": None, **config.sample_config("curiosity")}
 NAIVE = "surprise_naive"  # data point holding the obvious measure the result is set against
 STAT_WORDS = re.compile(r"\b(median|mean|average|avg|gross|net|pre-tax|after-tax|percentile|index|indexed|adjusted|seasonally|"
                         r"per capita|nominal|cpi|oews|acs|bls|census|estimate[sd]?|est\.?|utilities)\b|-pay\b|"

@@ -34,7 +34,7 @@ from . import reviewer
 
 RUBRIC = "pk1"
 GATE_PATH = config.OPS / "config" / "packaging_gate.json"
-DEFAULT = {"mode": "shadow", "pass_score": 70, "candidates": 5, "studio_titles": 3, "enforce_from": None}
+DEFAULT = {"mode": "shadow", "enforce_from": None, **config.sample_config("packaging_gate")}
 MAX_LEN = {"short": (40, 50), "long": (60, 70)}  # full points up to the first, half up to the second
 
 _OCC = [w for name in registry.OEWS_OCCUPATIONS.values() for w in re.findall(r"[a-z]+", name.lower().split(",")[0])
