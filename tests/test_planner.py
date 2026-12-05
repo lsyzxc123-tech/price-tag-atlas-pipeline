@@ -138,7 +138,7 @@ def test_problems_are_sent_back_then_accepted(con, cpi, sample_plan, plans_dir):
     c = FakeClient(["not json at all", json.dumps(_wrong_caption(good)), json.dumps(good)])
     planner.generate(con, client=c, data={"cpi_u": (cpi, META)})
     assert len(c.requests) == 3
-    assert "caption number 25" in c.requests[2]["messages"][-1]["content"]
+    assert "caption number 25" in str(c.requests[2]["messages"][-1]["content"])
     assert c.requests[2]["messages"][-2]["role"] == "assistant"
 
 
