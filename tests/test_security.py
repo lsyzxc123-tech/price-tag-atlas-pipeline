@@ -14,7 +14,7 @@ from pta.core.log import mask
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 GUARD = ROOT / ".claude" / "hooks" / "security_guard.py"
-MAY_WRITE: dict = {}  # no workflow writes to this repository: state goes to the private ops repository with its own key
+MAY_WRITE: dict = {"watchdog.yml": {"contents": "read", "actions": "write"}}  # only the watchdog may start the daily workflow; nothing writes to the repository itself
 FAKES = ("sk-ant-abcdefghijklmnopqrstu", "123456789:AAExampleExampleExampleExampleExample", "1//refresh-token-value-0123456789",
          "1//new-refresh-token-abcdefghij", "GOCSPX-secretsecret", "1//0abcdefghijklmnopqrstuvwx")
 SECRET = re.compile(r"sk-ant-[A-Za-z0-9_\-]{10,}|ya29\.[A-Za-z0-9_.\-]{20,}|1//[A-Za-z0-9_\-]{20,}|\b\d{8,10}:AA[A-Za-z0-9_\-]{30,}"
