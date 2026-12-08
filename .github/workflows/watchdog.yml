@@ -2,10 +2,12 @@
 # If the 06:17 KST schedule did not start today's production, start it once with production=yes.
 # Safe by construction: only inside 06:17-08:30 KST, only when no daily run exists since 06:00 KST, only if PTA_AUTORUN is "true".
 # The dispatched run keeps its own switches (autorun, budget, daily cap, pta-state lock).
-# NOT SCHEDULED yet: activation needs the owner's approval. Planned time: 07:30 KST = cron "30 22 * * *" (add it under `on:` then).
+# Owner approved the schedule 2026-12-08: 07:30 KST. If it misbehaves, disable only this workflow.
 name: watchdog
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "30 22 * * *" # 07:30 KST
 permissions:
   contents: read
   actions: write # only to start daily.yml

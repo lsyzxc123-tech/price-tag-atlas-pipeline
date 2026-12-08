@@ -87,6 +87,7 @@ jobs:
       VERDICT: ${{ inputs.verdict }}
       AUDIT: ${{ inputs.audit }}
       PRODUCTION: ${{ inputs.production }}
+      AUTORUN: ${{ vars.PTA_AUTORUN }} # production=yes checks this itself, so a PTA_ENV value cannot stand in for the owner switch
       METRIC: ${{ inputs.metric }}
       SCHEDULE: ${{ github.event.schedule }}
       PTA_MODEL_REVIEW: ${{ vars.PTA_MODEL_REVIEW }}
@@ -147,6 +148,7 @@ jobs:
             # The scheduled production, started by hand on a day the schedule did not start. Nothing else may be asked for
             # in the same run, and it stays a private test unless the owner's switch (PTA_AUTORUN) is on.
             [ -z "$TOPIC$FORMAT$REDESCRIBE$RELEASE$RETIRE$CHAPTERS$CONFIRM$VERDICT$AUDIT$METRIC$REDO" ] || { echo "production=yes는 다른 칸을 비우고 쓴다"; exit 2; }
+            [ "$AUTORUN" = "true" ] || { echo "production=yes는 PTA_AUTORUN이 true일 때만 된다"; exit 2; }
             [ "$APP_ENV" = "prod" ] || { echo "production=yes는 PTA_AUTORUN이 true일 때만 된다"; exit 2; }
           fi
           if [ "$CONFIRM" = "yes" ] || { [ -n "$SCHEDULE" ] && [ "$SCHEDULE" != "17 21 * * *" ] && [ "$SCHEDULE" != "50 21 * * *" ]; }; then

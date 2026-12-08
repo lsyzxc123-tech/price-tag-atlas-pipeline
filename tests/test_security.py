@@ -183,6 +183,7 @@ def test_a_manual_run_publishes_only_behind_the_owner_switch():
     assert env.count("'prod'") == 1 and "inputs.production == 'yes' ||" not in env
     guard = text.split('if [ "$PRODUCTION" = "yes" ]; then', 1)[1].split("\n          fi\n", 1)[0]
     assert '[ "$APP_ENV" = "prod" ] ||' in guard and "exit 2" in guard
+    assert '[ "$AUTORUN" = "true" ] ||' in guard and "AUTORUN: ${{ vars.PTA_AUTORUN }}" in text  # PTA_ENV cannot replace the switch
     for other in ("TOPIC", "FORMAT", "REDESCRIBE", "RELEASE", "RETIRE", "CHAPTERS", "CONFIRM", "VERDICT", "METRIC", "REDO"):
         assert f"${other}" in guard
 
