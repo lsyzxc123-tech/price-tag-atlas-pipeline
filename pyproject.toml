@@ -13,6 +13,7 @@ dependencies = [
 [project.optional-dependencies]
 tts = ["kokoro-onnx>=0.6", "onnx>=1.16"]
 llm = ["anthropic>=2"]
+speech = ["faster-whisper==1.2.1"]
 dev = ["pytest>=8", "pyyaml>=6"]
 
 [project.scripts]

@@ -1,0 +1,984 @@
+{
+"clean": [
+{
+"id": "B00",
+"say": "That is two thousand one hundred dollars a month, before taxes."
+},
+{
+"id": "B01",
+"say": "In Dallas, rent for a pharmacist takes one thousand four hundred dollars a month."
+},
+{
+"id": "B02",
+"say": "Rent in Austin went up two point seven percent, and wages did not keep up."
+},
+{
+"id": "B03",
+"say": "A teacher in Phoenix earns fifty five thousand dollars a year."
+},
+{
+"id": "B04",
+"say": "Rent in Phoenix went up five point eight percent, and wages did not keep up."
+},
+{
+"id": "B05",
+"say": "Prices rose zero point four percent in Dallas last year."
+},
+{
+"id": "B06",
+"say": "A pharmacist in Austin spends eleven percent of take home pay on rent."
+},
+{
+"id": "B07",
+"say": "A bus driver in Miami spends forty seven percent of take home pay on rent."
+},
+{
+"id": "B08",
+"say": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "B09",
+"say": "The median bus driver in Atlanta did not get a raise this year."
+},
+{
+"id": "B10",
+"say": "In Miami, rent for a teacher takes one thousand four hundred dollars a month."
+},
+{
+"id": "B11",
+"say": "A accountant in Houston makes fifty five thousand dollars a year, and rent is two thousand one hundred dollars a month."
+},
+{
+"id": "B12",
+"say": "That is two thousand nine hundred dollars a month, before taxes."
+},
+{
+"id": "B13",
+"say": "In Seattle, rent for a teacher takes two thousand one hundred dollars a month."
+},
+{
+"id": "B14",
+"say": "The median bus driver in Seattle did not get a raise this year."
+},
+{
+"id": "B15",
+"say": "A pharmacist in Denver makes seventy three thousand two hundred dollars a year, and rent is two thousand one hundred dollars a month."
+},
+{
+"id": "B16",
+"say": "A plumber in Denver spends eighteen percent of take home pay on rent."
+},
+{
+"id": "B17",
+"say": "A teacher in Denver makes ninety eight thousand dollars a year, and rent is two thousand nine hundred dollars a month."
+},
+{
+"id": "B18",
+"say": "Prices rose five point eight percent in Miami last year."
+},
+{
+"id": "B19",
+"say": "Rent in Denver went up three point two percent, and wages did not keep up."
+},
+{
+"id": "B20",
+"say": "A nurse in Portland spends thirty four percent of take home pay on rent."
+},
+{
+"id": "B21",
+"say": "A electrician in Boston earns seventy three thousand two hundred dollars a year."
+},
+{
+"id": "B22",
+"say": "That is two thousand one hundred dollars a month, before taxes."
+},
+{
+"id": "B23",
+"say": "Rent in Boston went up one point nine percent, and wages did not keep up."
+},
+{
+"id": "B24",
+"say": "Rent in Phoenix went up one point nine percent, and wages did not keep up."
+},
+{
+"id": "B25",
+"say": "In Dallas, rent for a pharmacist takes two thousand one hundred dollars a month."
+},
+{
+"id": "B26",
+"say": "Prices rose zero point four percent in Atlanta last year."
+},
+{
+"id": "B27",
+"say": "Rent in Seattle went up one point nine percent, and wages did not keep up."
+},
+{
+"id": "B28",
+"say": "In Portland, rent for a bus driver takes two thousand nine hundred dollars a month."
+},
+{
+"id": "B29",
+"say": "Prices rose one point nine percent in Atlanta last year."
+},
+{
+"id": "B30",
+"say": "Prices rose three point two percent in Phoenix last year."
+},
+{
+"id": "B31",
+"say": "A plumber in Austin earns fifty five thousand dollars a year."
+},
+{
+"id": "B32",
+"say": "Prices rose three point two percent in Phoenix last year."
+},
+{
+"id": "B33",
+"say": "A software engineer in Boston spends forty seven percent of take home pay on rent."
+},
+{
+"id": "B34",
+"say": "A pharmacist in Houston makes eighty four thousand dollars a year, and rent is three thousand six hundred dollars a month."
+},
+{
+"id": "B35",
+"say": "A pharmacist in Portland spends eleven percent of take home pay on rent."
+},
+{
+"id": "B36",
+"say": "A teacher in Phoenix spends twenty three percent of take home pay on rent."
+},
+{
+"id": "B37",
+"say": "A nurse in Portland makes fifty five thousand dollars a year, and rent is three thousand six hundred dollars a month."
+},
+{
+"id": "B38",
+"say": "In Phoenix, rent for a accountant takes one thousand four hundred dollars a month."
+},
+{
+"id": "B39",
+"say": "That is two thousand nine hundred dollars a month, before taxes."
+},
+{
+"id": "B40",
+"say": "Prices rose two point seven percent in Denver last year."
+},
+{
+"id": "B41",
+"say": "Prices rose zero point four percent in Atlanta last year."
+},
+{
+"id": "B42",
+"say": "In Boston, rent for a electrician takes one thousand four hundred dollars a month."
+},
+{
+"id": "B43",
+"say": "A plumber in Miami spends forty seven percent of take home pay on rent."
+},
+{
+"id": "B44",
+"say": "Rent in Houston went up one point nine percent, and wages did not keep up."
+},
+{
+"id": "B45",
+"say": "Rent in Miami went up one point nine percent, and wages did not keep up."
+},
+{
+"id": "B46",
+"say": "A electrician in Denver earns sixty one thousand five hundred dollars a year."
+},
+{
+"id": "B47",
+"say": "In Atlanta, rent for a nurse takes two thousand nine hundred dollars a month."
+},
+{
+"id": "B48",
+"say": "A software engineer in Phoenix earns forty two thousand dollars a year."
+},
+{
+"id": "B49",
+"say": "A nurse in Austin makes ninety eight thousand dollars a year, and rent is three thousand six hundred dollars a month."
+},
+{
+"id": "B50",
+"say": "A plumber in Portland spends twenty three percent of take home pay on rent."
+},
+{
+"id": "B51",
+"say": "The median software engineer in Portland did not get a raise this year."
+},
+{
+"id": "B52",
+"say": "A pharmacist in Austin makes fifty five thousand dollars a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "B53",
+"say": "A plumber in Austin spends thirty four percent of take home pay on rent."
+},
+{
+"id": "B54",
+"say": "Prices rose one point nine percent in Phoenix last year."
+},
+{
+"id": "B55",
+"say": "Prices rose two point seven percent in Denver last year."
+},
+{
+"id": "B56",
+"say": "That is three thousand six hundred dollars a month, before taxes."
+},
+{
+"id": "B57",
+"say": "That is two thousand nine hundred dollars a month, before taxes."
+},
+{
+"id": "B58",
+"say": "A accountant in Atlanta earns seventy three thousand two hundred dollars a year."
+},
+{
+"id": "B59",
+"say": "In Austin, rent for a software engineer takes three thousand six hundred dollars a month."
+}
+],
+"injected": [
+{
+"id": "E000",
+"cat": "price_digit_swap",
+"orig": "In Seattle, rent for a teacher takes two thousand one hundred dollars a month.",
+"say": "In Seattle, rent for a teacher takes one thousand two hundred dollars a month."
+},
+{
+"id": "E001",
+"cat": "price_digit_swap",
+"orig": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Seattle makes sixteen thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E002",
+"cat": "price_digit_swap",
+"orig": "A plumber in Austin earns fifty five thousand dollars a year.",
+"say": "A plumber in Austin earns fifteen thousand dollars a year."
+},
+{
+"id": "E003",
+"cat": "price_digit_swap",
+"orig": "A electrician in Denver earns sixty one thousand five hundred dollars a year.",
+"say": "A electrician in Denver earns sixteen thousand five hundred dollars a year."
+},
+{
+"id": "E004",
+"cat": "price_digit_swap",
+"orig": "A software engineer in Phoenix earns forty two thousand dollars a year.",
+"say": "A software engineer in Phoenix earns twenty four thousand dollars a year."
+},
+{
+"id": "E005",
+"cat": "price_digit_swap",
+"orig": "A electrician in Boston earns seventy three thousand two hundred dollars a year.",
+"say": "A electrician in Boston earns thirty seven thousand two hundred dollars a year."
+},
+{
+"id": "E006",
+"cat": "price_digit_swap",
+"orig": "A teacher in Denver makes ninety eight thousand dollars a year, and rent is two thousand nine hundred dollars a month.",
+"say": "A teacher in Denver makes eighty nine thousand dollars a year, and rent is two thousand nine hundred dollars a month."
+},
+{
+"id": "E007",
+"cat": "price_digit_swap",
+"orig": "In Boston, rent for a electrician takes one thousand four hundred dollars a month.",
+"say": "In Boston, rent for a electrician takes one thousand four hundred and four dollars a month."
+},
+{
+"id": "E008",
+"cat": "price_digit_swap",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine dollars a month, before taxes."
+},
+{
+"id": "E009",
+"cat": "price_digit_swap",
+"orig": "A teacher in Phoenix earns fifty five thousand dollars a year.",
+"say": "A teacher in Phoenix earns fifteen thousand dollars a year."
+},
+{
+"id": "E010",
+"cat": "price_digit_swap",
+"orig": "That is two thousand one hundred dollars a month, before taxes.",
+"say": "That is one thousand two hundred dollars a month, before taxes."
+},
+{
+"id": "E011",
+"cat": "price_digit_swap",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine dollars a month, before taxes."
+},
+{
+"id": "E012",
+"cat": "price_digit_swap",
+"orig": "In Dallas, rent for a pharmacist takes one thousand four hundred dollars a month.",
+"say": "In Dallas, rent for a pharmacist takes one thousand four hundred and four dollars a month."
+},
+{
+"id": "E013",
+"cat": "price_digit_swap",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine dollars a month, before taxes."
+},
+{
+"id": "E014",
+"cat": "decimal_swap",
+"orig": "Prices rose three point two percent in Phoenix last year.",
+"say": "Prices rose two point three percent in Phoenix last year."
+},
+{
+"id": "E015",
+"cat": "decimal_swap",
+"orig": "Prices rose three point two percent in Phoenix last year.",
+"say": "Prices rose two point three percent in Phoenix last year."
+},
+{
+"id": "E016",
+"cat": "decimal_swap",
+"orig": "Rent in Miami went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Miami went up nine point one percent, and wages did not keep up."
+},
+{
+"id": "E017",
+"cat": "decimal_swap",
+"orig": "Rent in Houston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Houston went up nine point one percent, and wages did not keep up."
+},
+{
+"id": "E018",
+"cat": "decimal_swap",
+"orig": "Rent in Phoenix went up five point eight percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up eight point five percent, and wages did not keep up."
+},
+{
+"id": "E019",
+"cat": "decimal_swap",
+"orig": "Prices rose two point seven percent in Denver last year.",
+"say": "Prices rose seven point two percent in Denver last year."
+},
+{
+"id": "E020",
+"cat": "decimal_swap",
+"orig": "Prices rose one point nine percent in Atlanta last year.",
+"say": "Prices rose nine point one percent in Atlanta last year."
+},
+{
+"id": "E021",
+"cat": "decimal_swap",
+"orig": "Prices rose zero point four percent in Atlanta last year.",
+"say": "Prices rose four point zero percent in Atlanta last year."
+},
+{
+"id": "E022",
+"cat": "decimal_swap",
+"orig": "Prices rose two point seven percent in Denver last year.",
+"say": "Prices rose seven point two percent in Denver last year."
+},
+{
+"id": "E023",
+"cat": "decimal_swap",
+"orig": "Rent in Denver went up three point two percent, and wages did not keep up.",
+"say": "Rent in Denver went up two point three percent, and wages did not keep up."
+},
+{
+"id": "E024",
+"cat": "decimal_swap",
+"orig": "Rent in Phoenix went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up nine point one percent, and wages did not keep up."
+},
+{
+"id": "E025",
+"cat": "decimal_swap",
+"orig": "Prices rose one point nine percent in Phoenix last year.",
+"say": "Prices rose nine point one percent in Phoenix last year."
+},
+{
+"id": "E026",
+"cat": "decimal_swap",
+"orig": "Rent in Boston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Boston went up nine point one percent, and wages did not keep up."
+},
+{
+"id": "E027",
+"cat": "decimal_swap",
+"orig": "Rent in Austin went up two point seven percent, and wages did not keep up.",
+"say": "Rent in Austin went up seven point two percent, and wages did not keep up."
+},
+{
+"id": "E028",
+"cat": "percent_to_dollar",
+"orig": "Prices rose zero point four percent in Dallas last year.",
+"say": "Prices rose zero point four dollars in Dallas last year."
+},
+{
+"id": "E029",
+"cat": "percent_to_dollar",
+"orig": "Prices rose one point nine percent in Phoenix last year.",
+"say": "Prices rose one point nine dollars in Phoenix last year."
+},
+{
+"id": "E030",
+"cat": "percent_to_dollar",
+"orig": "Rent in Phoenix went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up one point nine dollars, and wages did not keep up."
+},
+{
+"id": "E031",
+"cat": "percent_to_dollar",
+"orig": "Prices rose zero point four percent in Atlanta last year.",
+"say": "Prices rose zero point four dollars in Atlanta last year."
+},
+{
+"id": "E032",
+"cat": "percent_to_dollar",
+"orig": "Rent in Seattle went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Seattle went up one point nine dollars, and wages did not keep up."
+},
+{
+"id": "E033",
+"cat": "percent_to_dollar",
+"orig": "Prices rose two point seven percent in Denver last year.",
+"say": "Prices rose two point seven dollars in Denver last year."
+},
+{
+"id": "E034",
+"cat": "percent_to_dollar",
+"orig": "Rent in Phoenix went up five point eight percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up five point eight dollars, and wages did not keep up."
+},
+{
+"id": "E035",
+"cat": "percent_to_dollar",
+"orig": "A plumber in Denver spends eighteen percent of take home pay on rent.",
+"say": "A plumber in Denver spends eighteen dollars of take home pay on rent."
+},
+{
+"id": "E036",
+"cat": "percent_to_dollar",
+"orig": "Rent in Boston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Boston went up one point nine dollars, and wages did not keep up."
+},
+{
+"id": "E037",
+"cat": "percent_to_dollar",
+"orig": "A plumber in Austin spends thirty four percent of take home pay on rent.",
+"say": "A plumber in Austin spends thirty four dollars of take home pay on rent."
+},
+{
+"id": "E038",
+"cat": "percent_to_dollar",
+"orig": "A bus driver in Miami spends forty seven percent of take home pay on rent.",
+"say": "A bus driver in Miami spends forty seven dollars of take home pay on rent."
+},
+{
+"id": "E039",
+"cat": "percent_to_dollar",
+"orig": "A teacher in Phoenix spends twenty three percent of take home pay on rent.",
+"say": "A teacher in Phoenix spends twenty three dollars of take home pay on rent."
+},
+{
+"id": "E040",
+"cat": "percent_to_dollar",
+"orig": "Rent in Houston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Houston went up one point nine dollars, and wages did not keep up."
+},
+{
+"id": "E041",
+"cat": "percent_to_dollar",
+"orig": "A plumber in Miami spends forty seven percent of take home pay on rent.",
+"say": "A plumber in Miami spends forty seven dollars of take home pay on rent."
+},
+{
+"id": "E042",
+"cat": "currency_unit",
+"orig": "In Phoenix, rent for a accountant takes one thousand four hundred dollars a month.",
+"say": "In Phoenix, rent for a accountant takes one thousand four hundred euros a month."
+},
+{
+"id": "E043",
+"cat": "currency_unit",
+"orig": "A pharmacist in Austin makes fifty five thousand dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Austin makes fifty five thousand euros a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E044",
+"cat": "currency_unit",
+"orig": "In Boston, rent for a electrician takes one thousand four hundred dollars a month.",
+"say": "In Boston, rent for a electrician takes one thousand four hundred euros a month."
+},
+{
+"id": "E045",
+"cat": "currency_unit",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine hundred euros a month, before taxes."
+},
+{
+"id": "E046",
+"cat": "currency_unit",
+"orig": "A electrician in Boston earns seventy three thousand two hundred dollars a year.",
+"say": "A electrician in Boston earns seventy three thousand two hundred euros a year."
+},
+{
+"id": "E047",
+"cat": "currency_unit",
+"orig": "In Atlanta, rent for a nurse takes two thousand nine hundred dollars a month.",
+"say": "In Atlanta, rent for a nurse takes two thousand nine hundred euros a month."
+},
+{
+"id": "E048",
+"cat": "currency_unit",
+"orig": "A plumber in Austin earns fifty five thousand dollars a year.",
+"say": "A plumber in Austin earns fifty five thousand euros a year."
+},
+{
+"id": "E049",
+"cat": "currency_unit",
+"orig": "A software engineer in Phoenix earns forty two thousand dollars a year.",
+"say": "A software engineer in Phoenix earns forty two thousand euros a year."
+},
+{
+"id": "E050",
+"cat": "currency_unit",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine hundred euros a month, before taxes."
+},
+{
+"id": "E051",
+"cat": "currency_unit",
+"orig": "In Seattle, rent for a teacher takes two thousand one hundred dollars a month.",
+"say": "In Seattle, rent for a teacher takes two thousand one hundred euros a month."
+},
+{
+"id": "E052",
+"cat": "currency_unit",
+"orig": "In Austin, rent for a software engineer takes three thousand six hundred dollars a month.",
+"say": "In Austin, rent for a software engineer takes three thousand six hundred euros a month."
+},
+{
+"id": "E053",
+"cat": "currency_unit",
+"orig": "A accountant in Atlanta earns seventy three thousand two hundred dollars a year.",
+"say": "A accountant in Atlanta earns seventy three thousand two hundred euros a year."
+},
+{
+"id": "E054",
+"cat": "currency_unit",
+"orig": "That is two thousand one hundred dollars a month, before taxes.",
+"say": "That is two thousand one hundred euros a month, before taxes."
+},
+{
+"id": "E055",
+"cat": "currency_unit",
+"orig": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Seattle makes sixty one thousand five hundred euros a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E056",
+"cat": "city_name",
+"orig": "Rent in Phoenix went up five point eight percent, and wages did not keep up.",
+"say": "Rent in Seattle went up five point eight percent, and wages did not keep up."
+},
+{
+"id": "E057",
+"cat": "city_name",
+"orig": "The median bus driver in Atlanta did not get a raise this year.",
+"say": "The median bus driver in Austin did not get a raise this year."
+},
+{
+"id": "E058",
+"cat": "city_name",
+"orig": "Rent in Houston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Austin went up one point nine percent, and wages did not keep up."
+},
+{
+"id": "E059",
+"cat": "city_name",
+"orig": "A plumber in Austin earns fifty five thousand dollars a year.",
+"say": "A plumber in Houston earns fifty five thousand dollars a year."
+},
+{
+"id": "E060",
+"cat": "city_name",
+"orig": "A pharmacist in Austin makes fifty five thousand dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Phoenix makes fifty five thousand dollars a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E061",
+"cat": "city_name",
+"orig": "The median software engineer in Portland did not get a raise this year.",
+"say": "The median software engineer in Atlanta did not get a raise this year."
+},
+{
+"id": "E062",
+"cat": "city_name",
+"orig": "Prices rose two point seven percent in Denver last year.",
+"say": "Prices rose two point seven percent in Austin last year."
+},
+{
+"id": "E063",
+"cat": "city_name",
+"orig": "A bus driver in Miami spends forty seven percent of take home pay on rent.",
+"say": "A bus driver in Boston spends forty seven percent of take home pay on rent."
+},
+{
+"id": "E064",
+"cat": "city_name",
+"orig": "Prices rose one point nine percent in Atlanta last year.",
+"say": "Prices rose one point nine percent in Miami last year."
+},
+{
+"id": "E065",
+"cat": "city_name",
+"orig": "A plumber in Denver spends eighteen percent of take home pay on rent.",
+"say": "A plumber in Dallas spends eighteen percent of take home pay on rent."
+},
+{
+"id": "E066",
+"cat": "city_name",
+"orig": "A plumber in Austin spends thirty four percent of take home pay on rent.",
+"say": "A plumber in Houston spends thirty four percent of take home pay on rent."
+},
+{
+"id": "E067",
+"cat": "city_name",
+"orig": "In Atlanta, rent for a nurse takes two thousand nine hundred dollars a month.",
+"say": "In Houston, rent for a nurse takes two thousand nine hundred dollars a month."
+},
+{
+"id": "E068",
+"cat": "city_name",
+"orig": "A plumber in Portland spends twenty three percent of take home pay on rent.",
+"say": "A plumber in Dallas spends twenty three percent of take home pay on rent."
+},
+{
+"id": "E069",
+"cat": "city_name",
+"orig": "Prices rose zero point four percent in Atlanta last year.",
+"say": "Prices rose zero point four percent in Phoenix last year."
+},
+{
+"id": "E070",
+"cat": "year_month_unit",
+"orig": "That is three thousand six hundred dollars a month, before taxes.",
+"say": "That is three thousand six hundred dollars a year, before taxes."
+},
+{
+"id": "E071",
+"cat": "year_month_unit",
+"orig": "In Dallas, rent for a pharmacist takes one thousand four hundred dollars a month.",
+"say": "In Dallas, rent for a pharmacist takes one thousand four hundred dollars a year."
+},
+{
+"id": "E072",
+"cat": "year_month_unit",
+"orig": "In Atlanta, rent for a nurse takes two thousand nine hundred dollars a month.",
+"say": "In Atlanta, rent for a nurse takes two thousand nine hundred dollars a year."
+},
+{
+"id": "E073",
+"cat": "year_month_unit",
+"orig": "A accountant in Houston makes fifty five thousand dollars a year, and rent is two thousand one hundred dollars a month.",
+"say": "A accountant in Houston makes fifty five thousand dollars a month, and rent is two thousand one hundred dollars a month."
+},
+{
+"id": "E074",
+"cat": "year_month_unit",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine hundred dollars a year, before taxes."
+},
+{
+"id": "E075",
+"cat": "year_month_unit",
+"orig": "A teacher in Denver makes ninety eight thousand dollars a year, and rent is two thousand nine hundred dollars a month.",
+"say": "A teacher in Denver makes ninety eight thousand dollars a month, and rent is two thousand nine hundred dollars a month."
+},
+{
+"id": "E076",
+"cat": "year_month_unit",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is two thousand nine hundred dollars a year, before taxes."
+},
+{
+"id": "E077",
+"cat": "year_month_unit",
+"orig": "In Boston, rent for a electrician takes one thousand four hundred dollars a month.",
+"say": "In Boston, rent for a electrician takes one thousand four hundred dollars a year."
+},
+{
+"id": "E078",
+"cat": "year_month_unit",
+"orig": "In Seattle, rent for a teacher takes two thousand one hundred dollars a month.",
+"say": "In Seattle, rent for a teacher takes two thousand one hundred dollars a year."
+},
+{
+"id": "E079",
+"cat": "year_month_unit",
+"orig": "A electrician in Boston earns seventy three thousand two hundred dollars a year.",
+"say": "A electrician in Boston earns seventy three thousand two hundred dollars a month."
+},
+{
+"id": "E080",
+"cat": "year_month_unit",
+"orig": "In Dallas, rent for a pharmacist takes two thousand one hundred dollars a month.",
+"say": "In Dallas, rent for a pharmacist takes two thousand one hundred dollars a year."
+},
+{
+"id": "E081",
+"cat": "year_month_unit",
+"orig": "That is two thousand one hundred dollars a month, before taxes.",
+"say": "That is two thousand one hundred dollars a year, before taxes."
+},
+{
+"id": "E082",
+"cat": "year_month_unit",
+"orig": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a month, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E083",
+"cat": "year_month_unit",
+"orig": "In Miami, rent for a teacher takes one thousand four hundred dollars a month.",
+"say": "In Miami, rent for a teacher takes one thousand four hundred dollars a year."
+},
+{
+"id": "E084",
+"cat": "number_omitted",
+"orig": "In Portland, rent for a bus driver takes two thousand nine hundred dollars a month.",
+"say": "In Portland, rent for a bus driver takes dollars a month."
+},
+{
+"id": "E085",
+"cat": "number_omitted",
+"orig": "That is two thousand nine hundred dollars a month, before taxes.",
+"say": "That is dollars a month, before taxes."
+},
+{
+"id": "E086",
+"cat": "number_omitted",
+"orig": "In Phoenix, rent for a accountant takes one thousand four hundred dollars a month.",
+"say": "In Phoenix, rent for a accountant takes dollars a month."
+},
+{
+"id": "E087",
+"cat": "number_omitted",
+"orig": "A nurse in Austin makes ninety eight thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+"say": "A nurse in Austin makes dollars a year, and rent is three thousand six hundred dollars a month."
+},
+{
+"id": "E088",
+"cat": "number_omitted",
+"orig": "That is two thousand one hundred dollars a month, before taxes.",
+"say": "That is dollars a month, before taxes."
+},
+{
+"id": "E089",
+"cat": "number_omitted",
+"orig": "A accountant in Houston makes fifty five thousand dollars a year, and rent is two thousand one hundred dollars a month.",
+"say": "A accountant in Houston makes dollars a year, and rent is two thousand one hundred dollars a month."
+},
+{
+"id": "E090",
+"cat": "number_omitted",
+"orig": "A software engineer in Phoenix earns forty two thousand dollars a year.",
+"say": "A software engineer in Phoenix earns dollars a year."
+},
+{
+"id": "E091",
+"cat": "number_omitted",
+"orig": "In Dallas, rent for a pharmacist takes two thousand one hundred dollars a month.",
+"say": "In Dallas, rent for a pharmacist takes dollars a month."
+},
+{
+"id": "E092",
+"cat": "number_omitted",
+"orig": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Seattle makes dollars a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E093",
+"cat": "number_omitted",
+"orig": "A accountant in Atlanta earns seventy three thousand two hundred dollars a year.",
+"say": "A accountant in Atlanta earns dollars a year."
+},
+{
+"id": "E094",
+"cat": "number_omitted",
+"orig": "In Atlanta, rent for a nurse takes two thousand nine hundred dollars a month.",
+"say": "In Atlanta, rent for a nurse takes dollars a month."
+},
+{
+"id": "E095",
+"cat": "number_omitted",
+"orig": "A nurse in Portland makes fifty five thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+"say": "A nurse in Portland makes dollars a year, and rent is three thousand six hundred dollars a month."
+},
+{
+"id": "E096",
+"cat": "number_omitted",
+"orig": "A plumber in Austin earns fifty five thousand dollars a year.",
+"say": "A plumber in Austin earns dollars a year."
+},
+{
+"id": "E097",
+"cat": "number_omitted",
+"orig": "A pharmacist in Houston makes eighty four thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+"say": "A pharmacist in Houston makes dollars a year, and rent is three thousand six hundred dollars a month."
+},
+{
+"id": "E098",
+"cat": "number_repeated",
+"orig": "A pharmacist in Houston makes eighty four thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+"say": "A pharmacist in Houston makes eighty four thousand dollars a year, and rent is three thousand six six hundred dollars a month."
+},
+{
+"id": "E099",
+"cat": "number_repeated",
+"orig": "That is three thousand six hundred dollars a month, before taxes.",
+"say": "That is three thousand six six hundred dollars a month, before taxes."
+},
+{
+"id": "E100",
+"cat": "number_repeated",
+"orig": "A pharmacist in Austin spends eleven percent of take home pay on rent.",
+"say": "A pharmacist in Austin spends eleven eleven percent of take home pay on rent."
+},
+{
+"id": "E101",
+"cat": "number_repeated",
+"orig": "Rent in Phoenix went up five point eight percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up five point eight five point eight percent, and wages did not keep up."
+},
+{
+"id": "E102",
+"cat": "number_repeated",
+"orig": "Rent in Boston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Boston went up one point nine one point nine percent, and wages did not keep up."
+},
+{
+"id": "E103",
+"cat": "number_repeated",
+"orig": "Prices rose two point seven percent in Denver last year.",
+"say": "Prices rose two point seven two point seven percent in Denver last year."
+},
+{
+"id": "E104",
+"cat": "number_repeated",
+"orig": "A electrician in Denver earns sixty one thousand five hundred dollars a year.",
+"say": "A electrician in Denver earns six sixty one thousand five hundred dollars a year."
+},
+{
+"id": "E105",
+"cat": "number_repeated",
+"orig": "A teacher in Phoenix spends twenty three percent of take home pay on rent.",
+"say": "A teacher in Phoenix spends twenty three twenty three percent of take home pay on rent."
+},
+{
+"id": "E106",
+"cat": "number_repeated",
+"orig": "Rent in Seattle went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Seattle went up one point nine one point nine percent, and wages did not keep up."
+},
+{
+"id": "E107",
+"cat": "number_repeated",
+"orig": "Rent in Miami went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Miami went up one point nine one point nine percent, and wages did not keep up."
+},
+{
+"id": "E108",
+"cat": "number_repeated",
+"orig": "Prices rose zero point four percent in Atlanta last year.",
+"say": "Prices rose zero point four zero point four percent in Atlanta last year."
+},
+{
+"id": "E109",
+"cat": "number_repeated",
+"orig": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+"say": "A pharmacist in Seattle makes six sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month."
+},
+{
+"id": "E110",
+"cat": "number_repeated",
+"orig": "A nurse in Austin makes ninety eight thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+"say": "A nurse in Austin makes ninety eight thousand dollars a year, and rent is three thousand six six hundred dollars a month."
+},
+{
+"id": "E111",
+"cat": "number_repeated",
+"orig": "A nurse in Portland makes fifty five thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+"say": "A nurse in Portland makes fifty five thousand dollars a year, and rent is three thousand six six hundred dollars a month."
+},
+{
+"id": "E112",
+"cat": "negation_dropped",
+"orig": "Rent in Houston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Houston went up one point nine percent, and wages did keep up."
+},
+{
+"id": "E113",
+"cat": "negation_dropped",
+"orig": "Rent in Seattle went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Seattle went up one point nine percent, and wages did keep up."
+},
+{
+"id": "E114",
+"cat": "negation_dropped",
+"orig": "Rent in Phoenix went up five point eight percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up five point eight percent, and wages did keep up."
+},
+{
+"id": "E115",
+"cat": "negation_dropped",
+"orig": "Rent in Denver went up three point two percent, and wages did not keep up.",
+"say": "Rent in Denver went up three point two percent, and wages did keep up."
+},
+{
+"id": "E116",
+"cat": "negation_dropped",
+"orig": "The median software engineer in Portland did not get a raise this year.",
+"say": "The median software engineer in Portland did get a raise this year."
+},
+{
+"id": "E117",
+"cat": "negation_dropped",
+"orig": "Rent in Boston went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Boston went up one point nine percent, and wages did keep up."
+},
+{
+"id": "E118",
+"cat": "negation_dropped",
+"orig": "The median bus driver in Seattle did not get a raise this year.",
+"say": "The median bus driver in Seattle did get a raise this year."
+},
+{
+"id": "E119",
+"cat": "negation_dropped",
+"orig": "Rent in Miami went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Miami went up one point nine percent, and wages did keep up."
+},
+{
+"id": "E120",
+"cat": "negation_dropped",
+"orig": "The median bus driver in Atlanta did not get a raise this year.",
+"say": "The median bus driver in Atlanta did get a raise this year."
+},
+{
+"id": "E121",
+"cat": "negation_dropped",
+"orig": "Rent in Austin went up two point seven percent, and wages did not keep up.",
+"say": "Rent in Austin went up two point seven percent, and wages did keep up."
+},
+{
+"id": "E122",
+"cat": "negation_dropped",
+"orig": "Rent in Phoenix went up one point nine percent, and wages did not keep up.",
+"say": "Rent in Phoenix went up one point nine percent, and wages did keep up."
+}
+]
+}
