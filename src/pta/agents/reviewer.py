@@ -22,11 +22,13 @@ from ..adapters.datasets import store
 from ..core import config
 from ..core.hashing import sha256_file
 from ..render import audio, compose_ffmpeg, style, subtitles
-from . import curiosity, editor, hookframe, legal, prechecks, producer
+from ..core.log import get_logger
+from . import analysis, curiosity, editor, hookframe, legal, prechecks, producer
 
 # 2: title/thumbnail numbers traced, promise_kept. 3: unique_insight, repetition checks. 4: one fixed series.
 # 5: numbers_settled. 6: caption_sync measured on the voice track, description traced, editor pass (spelling,
 #    narration = caption, every claim sourced, frames looked at) required outside dev; intro_delivers.
+log = get_logger("reviewer")
 REVIEWER_VERSION = "10"  # 10: legal checks (endorsement, commercial, description_terms, advice words, editor `legal` kind); 9: curiosity (plans stamped with plan["curiosity"]: surprising finding, question title, plain first line, pre-tax wording). 8: scene_values, data_period, text_hygiene (code checks, also run before rendering). 7: caption_words, and a caption may lead its words by 0.20 s (was 0.30)
 SYNC_WINDOW = 0.02     # seconds per loudness window on the voice track
 SYNC_ONSET = 0.20      # a caption may appear at most this long before its words start (0.30 until 2026-12-02; with captions
@@ -649,4 +651,8 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
               "revision_requests": [f"{c['name']}: {c['evidence']}" for c in fails]}
     if write:
         (out / "review.json").write_text(json.dumps(result, indent=1, ensure_ascii=False))
+        try:  # analysis P1 is a shadow record next to review.json: it never changes `result`, and its failure never blocks a review
+            analysis.write(out)
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"analysis.json not written: {type(e).__name__}: {str(e)[:120]}", extra={"video_id": video_id})
     return result

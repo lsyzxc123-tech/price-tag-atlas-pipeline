@@ -70,6 +70,16 @@ def cmd_review(a) -> int:
     return 0 if r["verdict"] == "PASS" else 2
 
 
+def cmd_analyze(a) -> int:
+    from .agents import analysis, producer
+    out = producer.latest(a.video_id)
+    r = analysis.write(out)
+    for i in r["items"]:
+        print(f"[{i['result']:>4}] {i['id']}/{i['source']}: " + (i.get("reason") or f"{i['measured']} {i['unit']}"))
+    print(f"analysis.json written ({r['run_seconds']['total']}s, shadow)")
+    return 0
+
+
 def cmd_package(a) -> int:
     from .agents import packager
     out = packager.package(a.video_id, db.connect())
@@ -391,6 +401,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("produce", help="render a plan to video")
     s.add_argument("plan"); s.add_argument("--fake-tts", action="store_true"); s.add_argument("--workers", type=int, default=4)
     s.set_defaults(fn=cmd_produce)
+    s = sub.add_parser("analyze", help="write analysis.json (shadow measurements) for the latest render"); s.add_argument("video_id"); s.set_defaults(fn=cmd_analyze)
     s = sub.add_parser("review", help="run Reviewer v1 on the latest render"); s.add_argument("video_id"); s.set_defaults(fn=cmd_review)
     s = sub.add_parser("package", help="build the manual upload package (requires PASS)"); s.add_argument("video_id"); s.set_defaults(fn=cmd_package)
     sub.add_parser("budget", help="show spend against caps").set_defaults(fn=cmd_budget)
