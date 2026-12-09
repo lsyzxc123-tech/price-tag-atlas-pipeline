@@ -132,3 +132,54 @@ def test_analysis_never_touches_the_verdict():
     from pta.agents import reviewer
     src = inspect.getsource(reviewer.review)
     assert "analysis.write" in src and src.index("analysis.write") > src.index("verdict =")
+
+
+def _fake(root, vid, fmt, results, sha="a", at="2026-01-01T00:00:00+00:00", ver="a3"):
+    d = root / vid / "produce" / "v1"
+    d.mkdir(parents=True)
+    items = []
+    for i, (res, m) in enumerate(results):
+        it = {"id": f"x{i}", "source": "file", "result": res, "method": ""}
+        if res == "NA":
+            it["reason"] = "no recognizer"
+        else:
+            it.update({"measured": m, "unit": "u", "evidence": [{"t": 0, "t_end": 1}]})
+        items.append(it)
+    (d / "analysis.json").write_text(json.dumps({"video_id": vid, "format": fmt, "video_sha256": sha, "analyzed_at": at,
+                                                 "analyzer_version": ver, "items": items}))
+
+
+def test_aggregate_counts_dedups_and_skips_bad_files(tmp_path):
+    _fake(tmp_path, "a", "short", [("PASS", 1.0), ("NA", None)])
+    _fake(tmp_path, "b", "short", [("WARN", 3.0), ("NA", None)])
+    _fake(tmp_path, "c", "long", [("PASS", 9.0), ("PASS", 9.0)])
+    _fake(tmp_path, "a2", "short", [("FAIL", 7.0), ("NA", None)], sha="a")      # not same video_id: counted separately
+    bad = tmp_path / "z" / "produce" / "v1"
+    bad.mkdir(parents=True)
+    (bad / "analysis.json").write_text("{not json")
+    r = analysis.aggregate(tmp_path)
+    assert r["videos"] == 4 and len(r["files_skipped"]) == 1
+    row = {(x["format"], x["id"]): x for x in r["rows"]}
+    s0 = row[("short", "x0")]
+    assert s0["n"] == 3 and s0["results"] == {"PASS": 1, "WARN": 1, "FAIL": 1}
+    assert s0["measured"] == {"n": 3, "min": 1.0, "median": 3.0, "max": 7.0}
+    s1 = row[("short", "x1")]
+    assert s1["na_share"] == 1.0 and s1["measured"] is None and s1["scored"] == 0
+    assert s1["na_reasons"] == {"no recognizer": 3}
+    assert analysis.aggregate(tmp_path, fmt="long")["videos"] == 1
+
+
+def test_aggregate_same_render_analysed_twice_counts_once(tmp_path):
+    root = tmp_path
+    _fake(root, "a", "short", [("FAIL", 9.0)], at="2026-01-01T00:00:00+00:00")
+    d2 = root / "a" / "produce" / "v2"
+    d2.mkdir()
+    (d2 / "analysis.json").write_text(json.dumps({"video_id": "a", "format": "short", "video_sha256": "a",
+        "analyzed_at": "2026-01-02T00:00:00+00:00", "analyzer_version": "a3",
+        "items": [{"id": "x0", "source": "file", "result": "PASS", "method": "", "measured": 1.0, "unit": "u", "evidence": [{"t": 0, "t_end": 1}]}]}))
+    r = analysis.aggregate(root)
+    assert r["videos"] == 1 and r["rows"][0]["results"] == {"PASS": 1}
+
+
+def test_aggregate_empty_root(tmp_path):
+    assert analysis.aggregate(tmp_path)["rows"] == []

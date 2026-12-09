@@ -480,6 +480,56 @@ def write(out: Path, *, root: Path | None = None) -> dict:
     return res
 
 
+def aggregate(root: Path, *, fmt: str | None = None) -> dict:
+    """Roll up every analysis.json under root (shadow evidence for a later enforce decision). Read only, no thresholds
+    are decided here: it counts. One row per (format, item, source): results, NA reasons, measured spread."""
+    runs, skipped = [], []
+    for p in sorted(root.glob("*/produce/v*/analysis.json")):
+        try:
+            d = json.loads(p.read_text())
+            if not isinstance(d.get("items"), list):
+                raise ValueError("no items")
+        except (OSError, ValueError) as e:
+            skipped.append({"path": str(p.relative_to(root)), "why": f"{type(e).__name__}"})
+            continue
+        if fmt and d.get("format") != fmt:
+            continue
+        runs.append(d)
+    # the same video analysed twice (re-render) counts once: the newest analysis per (video_id, video_sha256)
+    latest: dict = {}
+    for d in runs:
+        k = (d.get("video_id"), d.get("video_sha256"))
+        if k not in latest or d.get("analyzed_at", "") >= latest[k].get("analyzed_at", ""):
+            latest[k] = d
+    rows: dict = {}
+    for d in latest.values():
+        for it in d["items"]:
+            r = rows.setdefault((d.get("format"), it.get("id"), it.get("source")),
+                                {"format": d.get("format"), "id": it.get("id"), "source": it.get("source"), "n": 0,
+                                 "results": {}, "na_reasons": {}, "_m": [], "versions": set()})
+            r["n"] += 1
+            r["results"][it.get("result")] = r["results"].get(it.get("result"), 0) + 1
+            r["versions"].add(d.get("analyzer_version"))
+            if it.get("result") == "NA":
+                why = str(it.get("reason") or "no reason")[:80]
+                r["na_reasons"][why] = r["na_reasons"].get(why, 0) + 1
+            elif isinstance(it.get("measured"), (int, float)):
+                r["_m"].append(float(it["measured"]))
+    out = []
+    for r in rows.values():
+        m = r.pop("_m")
+        r["versions"] = sorted(v for v in r["versions"] if v)
+        r["measured"] = ({"n": len(m), "min": round(min(m), 3), "median": round(float(np.median(m)), 3), "max": round(max(m), 3)}
+                         if m else None)
+        scored = r["n"] - r["results"].get("NA", 0)
+        r["na_share"] = round(r["results"].get("NA", 0) / r["n"], 3)
+        r["scored"] = scored
+        out.append(r)
+    out.sort(key=lambda r: (str(r["format"]), str(r["source"]), str(r["id"])))
+    return {"videos": len(latest), "files_read": len(runs), "files_skipped": skipped, "rows": out,
+            "note": "counts only; no pass/fail threshold or enforce decision is made here"}
+
+
 def validate(res: dict) -> list[str]:
     """Schema rule: NA has a reason; anything else has evidence with seconds. Returns problems."""
     bad = []
