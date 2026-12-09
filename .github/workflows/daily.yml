@@ -115,6 +115,15 @@ jobs:
       - name: Voice model
         if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && env.AUDIT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *')
         run: scripts/get_models.sh
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && env.AUDIT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *') # 발음 검수용 받아쓰기 모델(P2, 기록만). 실패해도 제작은 계속하고 그 항목만 NA
+        with:
+          path: models/whisper-base.en
+          key: whisper-base.en-3d3d5dee
+      - name: Speech model
+        if: env.CONFIRM != 'yes' && env.VERDICT != 'yes' && env.AUDIT != 'yes' && (env.SCHEDULE == '' || env.SCHEDULE == '17 21 * * *' || env.SCHEDULE == '50 21 * * *')
+        continue-on-error: true
+        run: scripts/get_whisper.sh
       - name: Private ops # after every install and download, so nothing fetched from the network runs beside the key
         env:
           OPS_TOKEN: ${{ secrets.OPS_TOKEN }}

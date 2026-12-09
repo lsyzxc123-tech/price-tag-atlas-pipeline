@@ -315,6 +315,29 @@ def not_measured() -> list[dict]:
     ]
 
 
+SPEECH_TIMEOUT_S = 600
+
+
+def _within(fn, arg, seconds: float):
+    """Run fn(arg) in a daemon thread; a recognizer that hangs costs this one item (NA), never the run."""
+    import threading
+    box: dict = {}
+
+    def go():
+        try:
+            box["v"] = fn(arg)
+        except BaseException as e:  # noqa: BLE001  re-raised in the caller
+            box["e"] = e
+    th = threading.Thread(target=go, daemon=True)
+    th.start()
+    th.join(seconds)
+    if th.is_alive():
+        raise TimeoutError(f"speech recognizer still running after {seconds:.0f}s")
+    if "e" in box:
+        raise box["e"]
+    return box["v"]
+
+
 def graph_plan_items(out: Path, plan: dict, tl: dict) -> list[dict]:
     """Graph integrity, planned geometry (graph_check): bars / stack parts vs the plan values. Also compares the geometry the
     renderer recorded in render_manifest.json with what the plan implies today."""
@@ -339,16 +362,20 @@ def graph_file_items(plan: dict, tl: dict, video: Path) -> list[dict]:
     return graph_check.file_items(plan, tl, video)
 
 
-def pronunciation_item(out: Path, plan: dict, transcriber=None) -> dict:
+def pronunciation_item(out: Path, plan: dict, transcriber=None, timeout: float = SPEECH_TIMEOUT_S) -> dict:
     """P2, shadow. Script text vs a speech-to-text reading of voice.wav. A candidate list, not a verdict (see speechcheck)."""
     from . import speechcheck
     voice = out / "voice.wav"
     if not voice.exists():
         return _na("pronunciation_roundtrip", "file", "voice.wav is missing from this render folder")
     try:
-        heard = (transcriber or speechcheck.transcribe)(voice)
+        heard = _within(transcriber or speechcheck.transcribe, voice, timeout)
+    except TimeoutError as e:
+        return _na("pronunciation_roundtrip", "file", str(e))
     except ImportError:
         return _na("pronunciation_roundtrip", "file", "faster-whisper is not installed in this runner (optional, P2)")
+    except FileNotFoundError:
+        return _na("pronunciation_roundtrip", "file", "the speech model folder (models/whisper-base.en) is not on this runner; nothing is downloaded during a run")
     r = speechcheck.compare([line["say"] for line in plan["script"]], heard)
     crit = [d for d in r["diffs"] if d["critical"]]
     ev = crit or [{"t": 0.0, "t_end": round(heard[-1][2], 2) if heard else 0.0, "line": 0, "note": "no critical difference over the whole narration"}]

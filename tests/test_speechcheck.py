@@ -57,3 +57,30 @@ def test_item_is_na_without_the_recognizer_and_warn_with_evidence(tmp_path):
     ok = analysis.pronunciation_item(tmp_path, plan, lambda _: words("A nurse in Houston earns $84,000 a year. Rent went up 0.4% and wages did not keep up."))
     assert ok["result"] == "PASS" and ok["evidence"]
     assert analysis.pronunciation_item(tmp_path / "none", plan, missing)["result"] == "NA"
+
+
+def test_missing_model_folder_is_na_and_never_downloads(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    sf.write(tmp_path / "voice.wav", np.zeros(2400), 24000)
+    monkeypatch.setenv("PTA_MODEL_DIR", str(tmp_path / "nomodels"))
+    plan = {"script": [{"say": s} for s in LINES]}
+    r = analysis.pronunciation_item(tmp_path, plan)  # real transcribe: package or folder missing, either way NA
+    assert r["result"] == "NA" and r["reason"]
+
+
+def test_number_pieces_from_faster_whisper_are_glued_back():
+    pieces = [("That", 0, .2), ("is", .2, .4), ("$2", .4, .9), (",100", .9, 1.3), ("a", 1.3, 1.4), ("month,", 1.4, 1.8), ("up", 2, 2.2), ("2", 2.3, 2.5), (".7%,", 2.5, 3), ("0", 3, 3.1), (".4", 3.1, 3.3), ("%", 3.3, 3.5)]
+    assert [w for w, _, _ in sc.glue_fragments(pieces)] == ["That", "is", "$2,100", "a", "month,", "up", "2.7%,", "0.4%"]
+    heard = pieces[:2] + pieces[2:6]
+    assert sc.compare(["That is two thousand one hundred dollars a month"], heard)["diffs"] == []
+    assert sc.compare(["Rent went up two point seven percent and zero point four percent"], [("Rent", 0, .1), ("went", .1, .2), ("up", .2, .3), ("2", .3, .4), (".7%,", .4, .5), ("and", .5, .6), ("0", .6, .7), (".4", .7, .8), ("%", .8, .9)])["diffs"] == []
+
+
+def test_a_hanging_recognizer_costs_only_this_item(tmp_path):
+    import time
+    import numpy as np
+    import soundfile as sf
+    sf.write(tmp_path / "voice.wav", np.zeros(2400), 24000)
+    r = analysis.pronunciation_item(tmp_path, {"script": [{"say": "hi"}]}, lambda _: time.sleep(5), timeout=0.2)
+    assert r["result"] == "NA" and "still running" in r["reason"]

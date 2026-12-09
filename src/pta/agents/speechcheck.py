@@ -100,6 +100,22 @@ def proper_nouns(lines: list[str]) -> set[str]:
     return out
 
 
+_FRAGMENT = re.compile(r"^(?:[,.]\d|%)")
+
+
+def glue_fragments(heard: list[tuple[str, float, float]]) -> list[tuple[str, float, float]]:
+    """faster-whisper splits numbers into pieces ("$2", ",100"; "2", ".7%,"; "0", ".4", "%"). Put a piece that begins with
+    ',digit', '.digit' or '%' back onto the word before it, so "$2,100" and "2.7%," are one word again."""
+    out: list[tuple[str, float, float]] = []
+    for w, a, b in heard:
+        if out and _FRAGMENT.match(w):
+            pw, pa, _ = out[-1]
+            out[-1] = (pw + w, pa, b)
+        else:
+            out.append((w, a, b))
+    return out
+
+
 def compare(lines: list[str], heard: list[tuple[str, float, float]]) -> dict:
     """lines: the `say` text of each script line. heard: (word, start, end) of the recognizer, seconds in voice.wav.
     Returns {diffs: [{line, t, t_end, expected, heard, critical}], expected_words, heard_words}."""
@@ -109,7 +125,7 @@ def compare(lines: list[str], heard: list[tuple[str, float, float]]) -> dict:
         exp += w
         line_of += [i] * len(w)
     got, when = [], []
-    for word, a, b in heard:
+    for word, a, b in glue_fragments(heard):
         for t in norm(word):
             got.append(t)
             when.append((a, b))
@@ -131,9 +147,21 @@ def compare(lines: list[str], heard: list[tuple[str, float, float]]) -> dict:
     return {"diffs": diffs, "expected_words": len(exp), "heard_words": len(got)}
 
 
-def transcribe(wav: Path, model_dir: str | None = None) -> list[tuple[str, float, float]]:
-    """faster-whisper base.en int8, CPU. Raises ImportError when the package is missing (the caller records NA)."""
+MODEL_DIRNAME = "whisper-base.en"
+
+
+def model_path(model_dir: str | Path | None = None) -> Path:
+    from ..core import config
+    return Path(model_dir or config.MODEL_DIR) / MODEL_DIRNAME
+
+
+def transcribe(wav: Path, model_dir: str | Path | None = None) -> list[tuple[str, float, float]]:
+    """faster-whisper base.en int8, CPU, from the local model folder only (scripts/get_whisper.sh puts it there; this never
+    downloads). ImportError: package missing. FileNotFoundError: model folder missing. Either way the caller records NA."""
     from faster_whisper import WhisperModel  # optional dependency
-    model = WhisperModel("base.en", device="cpu", compute_type="int8", download_root=model_dir)
+    path = model_path(model_dir)
+    if not (path / "model.bin").is_file():
+        raise FileNotFoundError(f"{path}/model.bin")
+    model = WhisperModel(str(path), device="cpu", compute_type="int8")
     segs, _ = model.transcribe(str(wav), language="en", word_timestamps=True, beam_size=5, condition_on_previous_text=False)
     return [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
