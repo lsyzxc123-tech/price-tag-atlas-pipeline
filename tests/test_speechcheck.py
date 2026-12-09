@@ -111,3 +111,17 @@ def test_pronunciation_item_keeps_transcript_and_splits_the_kinds(tmp_path):
     assert it["result"] == "PASS" and "tail_suspect (talk after the voice stopped): 1" in it["unit"]
     assert it["transcript"].endswith("Thanks Max") and it["speech_end_s"] == 1.0 and "peak_rss_mb" in it["recognizer_run"]
     assert any(e.get("kind") == "tail_suspect" for e in it["evidence"])
+
+
+def test_known_misses_are_kept_as_regression_cases():
+    """Real runner results (2026-12-09): when the voice says a number word twice ("six six hundred") faster-whisper writes the
+    number once, so the round trip sees no difference. These stay on record; if a change starts catching them, this test fails
+    on purpose so the report's miss rate is updated."""
+    import json
+    from pathlib import Path
+    cases = json.loads((Path(__file__).parent / "speech_regressions.json").read_text())
+    assert len(cases) >= 4
+    for c in cases:
+        assert c["cat"] == "number_repeated" and c["orig"] != c["say"]
+        d = sc.compare([c["orig"]], [(w, i * .3, i * .3 + .2) for i, w in enumerate(c["heard_words"])])["diffs"]
+        assert not any(x["critical"] for x in d), c["say"]
