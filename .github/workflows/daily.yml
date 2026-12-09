@@ -213,10 +213,10 @@ jobs:
       - name: Review fail tally
         if: always()
         run: pta fails --write > /dev/null 2>&1 || true
-      - name: Keep review results # small files only; the video itself is on YouTube
+      - name: Keep review results # small files only (review and analysis records); the video itself is on YouTube
         if: always()
         run: |
-          for f in artifacts/*/produce/*/review.json artifacts/*/package/*/metadata.json; do
+          for f in artifacts/*/produce/*/review.json artifacts/*/produce/*/analysis.json artifacts/*/package/*/metadata.json; do
             [ -f "$f" ] || continue
             d="data/runs/files-$RUN_ID/$(dirname "$f")"; mkdir -p "$d"; cp "$f" "$d/"
           done
