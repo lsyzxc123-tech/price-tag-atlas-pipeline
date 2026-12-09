@@ -162,6 +162,7 @@ def mark_topic_slot(path, slot: str | None, trend: dict | None) -> None:
     path.write_text(json.dumps(p, indent=2, ensure_ascii=False) + "\n")
 
 
+SETTLE_HOURS = 96  # a snapshot is re-read this long after its age, so late Analytics data lands in it
 LATE_AFTER_S = 15 * 60  # a scheduled video still not public this long after its publish time is reported
 
 
@@ -188,19 +189,42 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
     for r in con.execute("SELECT * FROM publications WHERE status='PUBLIC'").fetchall():
         pub = dt.datetime.fromisoformat(r["publish_at"].replace("Z", "+00:00"))
         age = (now - pub).total_seconds() / 3600
-        have = {x["age_hours"] for x in con.execute("SELECT DISTINCT age_hours FROM metrics WHERE video_id=?", (r["video_id"],))}
+        have = {x["age_hours"] for x in con.execute("SELECT DISTINCT age_hours FROM metrics WHERE video_id=? AND age_hours>0", (r["video_id"],))}
         due = [a for a in AGES_HOURS if a <= age and a not in have]
-        if not due:
-            continue
-        m = uploader.analytics(r["platform_video_id"], pub.date().isoformat(), now.date().isoformat())
-        if not m:
-            continue  # Analytics lags by a few days; try again on the next run
-        for name, value in m.items():
-            con.execute("INSERT OR REPLACE INTO metrics(video_id, age_hours, name, value) VALUES(?,?,?,?)",
-                        (r["video_id"], max(due), name, float(value)))
-        out["snapshots"] += 1
+        # Analytics lags by days: a snapshot taken at age a holds only part of its window (s004: 6 views read at 2 days
+        # against 49 in Studio). Re-read the same window until it has had SETTLE_HOURS to fill in, then freeze it.
+        open_ = [a for a in AGES_HOURS if a in have and age < a + SETTLE_HOURS]
+        _reference_views(con, uploader, r)
+        for a in sorted(set(due) | set(open_)):
+            end = min(now.date(), pub.date() + dt.timedelta(days=a // 24))
+            m = uploader.analytics(r["platform_video_id"], pub.date().isoformat(), end.isoformat())
+            if not m:
+                continue  # nothing yet; try again on the next run
+            for name, value in m.items():
+                con.execute("INSERT OR REPLACE INTO metrics(video_id, age_hours, name, value) VALUES(?,?,?,?)",
+                            (r["video_id"], a, name, float(value)))
+            if a in due:
+                out["snapshots"] += 1
+            else:
+                out["refreshed"] = out.get("refreshed", 0) + 1
     con.commit()
     return out
+
+
+def _reference_views(con: sqlite3.Connection, uploader, r) -> None:
+    """Public Data API `viewCount` (videos.list), stored under age 0 as `apiViews`. Reference only: it counts every start
+    like Studio's Views, so it is the number to set beside Studio. Never used for a verdict."""
+    stats = getattr(uploader, "video_stats", None)
+    if stats is None:
+        return
+    try:
+        got = stats([r["platform_video_id"]])
+    except Exception as e:  # noqa: BLE001  a reference number must never stop collection
+        log.warning("apiViews read failed: %s", type(e).__name__)
+        return
+    if got:
+        con.execute("INSERT OR REPLACE INTO metrics(video_id, age_hours, name, value) VALUES(?,?,?,?)",
+                    (r["video_id"], 0, "apiViews", float(got[0]["views"])))
 
 
 def breakouts(con: sqlite3.Connection, fmt: str, *, ratio: float = 3.0, min_videos: int = 3) -> list[dict]:
