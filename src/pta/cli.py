@@ -80,6 +80,21 @@ def cmd_analyze(a) -> int:
     return 0
 
 
+def cmd_analysis_report(a) -> int:
+    from .agents import analysis
+    r = analysis.aggregate(Path(a.root) if a.root else config.ARTIFACT_DIR, fmt=a.format)
+    if a.json:
+        print(json.dumps(r, indent=1, ensure_ascii=False))
+        return 0
+    print(f"videos {r['videos']} (analysis files read {r['files_read']}, skipped {len(r['files_skipped'])})")
+    for x in r["rows"]:
+        res = " ".join(f"{k}={v}" for k, v in sorted(x["results"].items()))
+        m = x["measured"]
+        print(f"{x['format']}/{x['source']}/{x['id']}: n={x['n']} {res}" + (f" | {m['min']}..{m['median']}..{m['max']}" if m else "")
+              + (f" | NA: {'; '.join(x['na_reasons'])}" if x["na_reasons"] else ""))
+    return 0
+
+
 def cmd_package(a) -> int:
     from .agents import packager
     out = packager.package(a.video_id, db.connect())
@@ -401,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("produce", help="render a plan to video")
     s.add_argument("plan"); s.add_argument("--fake-tts", action="store_true"); s.add_argument("--workers", type=int, default=4)
     s.set_defaults(fn=cmd_produce)
+    s = sub.add_parser("analysis-report", help="roll up all analysis.json (shadow evidence, counts only)"); s.add_argument("--root"); s.add_argument("--format"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_analysis_report)
     s = sub.add_parser("analyze", help="write analysis.json (shadow measurements) for the latest render"); s.add_argument("video_id"); s.set_defaults(fn=cmd_analyze)
     s = sub.add_parser("review", help="run Reviewer v1 on the latest render"); s.add_argument("video_id"); s.set_defaults(fn=cmd_review)
     s = sub.add_parser("package", help="build the manual upload package (requires PASS)"); s.add_argument("video_id"); s.set_defaults(fn=cmd_package)
