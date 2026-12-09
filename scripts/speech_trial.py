@@ -64,12 +64,17 @@ def main() -> int:
             bad_order += any(b[1] < a[1] or b[1] < 0 or b[2] > dur + 0.5 for a, b in zip(words, words[1:]))
         return words
 
+    samples = []
     for it in lines["clean"]:
-        d = sc.compare([it["say"]], run(it["say"]))["diffs"]
+        words = run(it["say"])
+        d = sc.compare([it["say"]], words)["diffs"]
+        if d and len(samples) < 8:
+            samples.append({"say": it["say"], "heard_words": [w for w, _, _ in words], "diffs": d})
         out["clean"].append({"id": it["id"], "diffs": len(d), "critical": sum(x["critical"] for x in d)})
     for it in lines["injected"]:
         d = sc.compare([it["orig"]], run(it["say"]))["diffs"]
         out["inj"].append({"id": it["id"], "cat": it["cat"], "diffs": len(d), "critical": sum(x["critical"] for x in d)})
+    out["samples"] = samples
     cl, ij = out.pop("clean"), out.pop("inj")
     cats = {}
     for x in ij:
