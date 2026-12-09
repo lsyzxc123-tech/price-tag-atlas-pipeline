@@ -76,6 +76,7 @@ def test_caption_cps():
     assert analysis.caption_cps([])["result"] == "NA"
 
 
+@pytest.mark.slow  # needs ffmpeg: the fast CI job has none, the full job installs it
 def test_file_measurements_on_known_video(folder):
     out, plan, tl = folder
     res = analysis.write(out, root=out.parents[1])
@@ -96,6 +97,7 @@ def test_file_measurements_on_known_video(folder):
     assert (out / "analysis.json").exists() and res["run_seconds"]["total"] > 0
 
 
+@pytest.mark.slow  # needs ffmpeg: the fast CI job has none, the full job installs it
 def test_still_stretch_is_flagged(tmp_path, folder):
     out, plan, tl = folder
     # a video that never moves at all
@@ -107,6 +109,7 @@ def test_still_stretch_is_flagged(tmp_path, folder):
     assert sc["result"] == "WARN" and sc["evidence"][0]["t"] == 0.0
 
 
+@pytest.mark.slow  # needs ffmpeg: the fast CI job has none, the full job installs it
 def test_missing_files_are_na_with_reason(folder):
     out, plan, tl = folder
     (out / "mix.wav").unlink()
