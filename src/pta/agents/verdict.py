@@ -114,6 +114,41 @@ def collect(con: sqlite3.Connection, cfg: dict, targets: dict) -> list[dict]:
     return out
 
 
+def audience_axes(v: dict) -> int | None:
+    """Audience axes in the topic: occupation and city/region each count one (0 = nationwide). None when the script row is missing."""
+    if v.get("title") is None and v.get("occupation") is None and v.get("region") is None:
+        return None
+    return int(bool(v.get("occupation"))) + int(bool(v.get("region")))
+
+
+def exp008_lines(vs: list[dict], cfg: dict) -> list[str]:
+    """Read-only table for exp008 with one extra column, the audience axis count. Exploratory: assignment, metric and the
+    adopt rule of exp008 are untouched, and a small sample never supports a causal or 'better performer' claim."""
+    longs = [v for v in vs if v["format"] == "long" and v.get("topic_slot") in ("T", "B")]
+    if not longs:
+        return []
+    out = ["## exp008 롱폼 주제 슬롯 + 청중축 열 (탐색적 분석)",
+           "- 청중축 = 주제에 걸린 집단 축 수(직업·도시 각 1, 0 = 미국 전체). exp008의 배정·지표·채택 기준은 그대로이고 이 열은 판정에 쓰지 않는다. "
+           "표본이 작으면 인과관계나 성과 우위를 말하지 않는다."]
+    for v in longs:
+        ax = audience_axes(v)
+        out.append(f"- {v['video_id']}: 슬롯 {v['topic_slot']} · 청중축 {'N/A' if ax is None else ax}"
+                   + (f" · {TAG['m']} 조회 {_n(v['views'])}회 · {v['age_h'] // 24}일째" if v.get("age_h") else f" · 지표 없음 N/A")
+                   + ("" if v.get("judgeable") else f" · {HOLD}"))
+    judged = [v for v in longs if v.get("judgeable") and audience_axes(v) is not None]
+    by = {}
+    for v in judged:
+        by.setdefault(audience_axes(v), []).append(v["base"])
+    ok = len(by) >= 2 and all(len(x) >= cfg["min_group"] for x in by.values())
+    if ok:
+        out.append("- 청중축별 중앙값 " + TAG["e"] + ": " + ", ".join(f"{k}축 {_n(_med(x))}회({len(x)}편)" for k, x in sorted(by.items()))
+                   + " — 탐색적 수치일 뿐 슬롯 효과와 섞여 있어 원인으로 읽지 않는다")
+    else:
+        out.append(f"- 청중축별 비교: {HOLD}(축 수 두 군데 이상, 각 {cfg['min_group']}편 이상 필요: "
+                   + (", ".join(f"{k}축 {len(x)}편" for k, x in sorted(by.items())) or "판정 가능 0편") + ")")
+    return out + [""]
+
+
 # ---------- diagnose
 def cause(v: dict, targets: list[dict]) -> tuple[str, list[str]]:
     """One label per judged video from the metric that missed first in funnel order, plus the evidence lines."""
@@ -276,6 +311,7 @@ def build(con: sqlite3.Connection, now: dt.datetime | None = None, cfg: dict | N
             full.append(f"- {name}: " + (f"{ma} {_n(sp['ma'], '%')}({len(sp['a'])}편) vs {mb} {_n(sp['mb'], '%')}({len(sp['b'])}편) {TAG['m']}" if sp["ok"]
                                          else f"{HOLD}(양쪽 각 {cfg['min_group']}편 필요: {ma} {len(sp['a'])}편, {mb} {len(sp['b'])}편)"))
         full.append("")
+    full += exp008_lines(vs, cfg)
     exp = experiments(con, vs)
     if exp:
         full += ["## 실험 진행", *[f"- {l}" for l in exp], ""]

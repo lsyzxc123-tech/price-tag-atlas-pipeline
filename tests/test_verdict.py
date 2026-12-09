@@ -78,3 +78,32 @@ def test_cut_drops_counted_only_with_enough_videos(con):
     full, _ = verdict.build(con, NOW)
     assert "장면 전환 효과 추가" in full
     assert "큰 이탈" in full
+
+
+def _slot(con, vid, slot, occ=None, region=None):
+    con.execute("UPDATE publications SET topic_slot=? WHERE video_id=?", (slot, vid))
+    con.execute("UPDATE scripts SET occupation=?, region=? WHERE video_id=?", (occ, region, vid))
+    con.commit()
+
+
+def test_exp008_audience_axis_column_is_exploratory_and_holds_on_small_samples(con):
+    add(con, "l010", fmt="long", engaged=None); _slot(con, "l010", "T")
+    add(con, "l011", fmt="long", engaged=None); _slot(con, "l011", "B", "nurse", "Miami")
+    full, _ = verdict.build(con, NOW)
+    assert "l010: 슬롯 T · 청중축 0" in full and "l011: 슬롯 B · 청중축 2" in full
+    assert "탐색적 분석" in full and "청중축별 비교: 판단 보류" in full
+    assert "성과 우위" in full  # the caveat is printed
+
+
+def test_exp008_axis_medians_only_with_enough_each_side_and_no_assignment_change(con):
+    for i in range(3):
+        add(con, f"l02{i}", fmt="long", engaged=None); _slot(con, f"l02{i}", "T")
+        add(con, f"l03{i}", fmt="long", engaged=None); _slot(con, f"l03{i}", "B", "nurse", "Miami")
+    full, _ = verdict.build(con, NOW)
+    assert "청중축별 중앙값 [추정]: 0축" in full and "2축" in full and "원인으로 읽지 않는다" in full
+
+
+def test_no_exp008_rows_no_section(con):
+    add(con, "s070")
+    full, _ = verdict.build(con, NOW)
+    assert "청중축" not in full
