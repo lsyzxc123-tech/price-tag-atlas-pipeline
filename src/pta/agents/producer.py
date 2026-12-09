@@ -113,7 +113,7 @@ def produce(plan_path: str | Path, con: sqlite3.Connection, tts=None, workers: i
         "asset_ids": sorted(set(style.FONT_ASSET_IDS + ["audio:synth-in-house"] + [f"dataset:{d}" for d in metas]
                                 + (tts_kokoro.ASSET_IDS if isinstance(tts, tts_kokoro.KokoroTTS) else []))),
         "caption_timing": {"lines": len(clips), "on_word_starts": on_words},
-        "graph_geometry": graph_check.manifest(plan, tl),  # intent of every bar chart (analysis a3 compares it with the plan; the file check looks at the video)
+        "graph_geometry": graph_check.manifest(plan, tl, data.__getitem__),  # intent of every chart (analysis a3 compares it with the plan; the file check looks at the video)
         "duration": tl["total"], "frames": tl["frames"], "timeline_sha256": sha256_json(tl),
         "files": {f: sha256_file(out / f) for f in ("video.mp4", "subs.srt", "plan.json", "mix.wav")},
         "cost_usd": 0.0,

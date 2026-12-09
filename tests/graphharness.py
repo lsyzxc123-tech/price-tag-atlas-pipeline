@@ -51,3 +51,17 @@ def stack(vals, total, colors=None):
     cols = colors or [None, "green", "accent", "muted"]
     return {"type": "stack_bar", "title": "TEST STACK", "fmt": "${:,.0f}", "total": {"label": "Pay", "value": total},
             "parts": [{"label": f"Part {i}", "value": v, "color": cols[i], "share": i == 0} for i, v in enumerate(vals)]}
+
+
+def data_load():
+    """Dataset loader for line charts (the cached CPI fixture)."""
+    cpi = json.loads((FIX / "cpi_u.json").read_text())["series"]
+    return {"cpi_u": cpi}.__getitem__
+
+
+def line(frm="2015-01", to="2019-12", y=(220, 270), ticks=(230, 250), fmt="{:.0f}", transform=None, **kw):
+    sp = {"type": "line_chart", "title": "TEST LINE", "dataset": "cpi_u", "from": frm, "to": to, "y": list(y), "ticks": list(ticks), "fmt": fmt, "draw_secs": 2.0}
+    if transform:
+        sp["transform"] = transform
+    sp.update(kw)
+    return sp
