@@ -1,0 +1,86 @@
+[
+ {
+  "cat": "number_repeated",
+  "orig": "That is three thousand six hundred dollars a month, before taxes.",
+  "say": "That is three thousand six six hundred dollars a month, before taxes.",
+  "heard_words": [
+   "That",
+   "is",
+   "$3",
+   ",600",
+   "a",
+   "month",
+   "before",
+   "taxes."
+  ]
+ },
+ {
+  "cat": "number_repeated",
+  "orig": "A pharmacist in Seattle makes sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+  "say": "A pharmacist in Seattle makes six sixty one thousand five hundred dollars a year, and rent is one thousand four hundred dollars a month.",
+  "heard_words": [
+   "A",
+   "pharmacist",
+   "in",
+   "Seattle",
+   "makes",
+   "$61",
+   ",500",
+   "a",
+   "year,",
+   "and",
+   "rent",
+   "is",
+   "$1",
+   ",400",
+   "a",
+   "month."
+  ]
+ },
+ {
+  "cat": "number_repeated",
+  "orig": "A nurse in Austin makes ninety eight thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+  "say": "A nurse in Austin makes ninety eight thousand dollars a year, and rent is three thousand six six hundred dollars a month.",
+  "heard_words": [
+   "A",
+   "nurse",
+   "in",
+   "Austin",
+   "makes",
+   "$98",
+   ",000",
+   "a",
+   "year,",
+   "and",
+   "rent",
+   "is",
+   "$3",
+   ",600",
+   "a",
+   "month."
+  ]
+ },
+ {
+  "cat": "number_repeated",
+  "orig": "A nurse in Portland makes fifty five thousand dollars a year, and rent is three thousand six hundred dollars a month.",
+  "say": "A nurse in Portland makes fifty five thousand dollars a year, and rent is three thousand six six hundred dollars a month.",
+  "heard_words": [
+   "a",
+   "nurse",
+   "in",
+   "Portland",
+   "makes",
+   "$55",
+   ",000",
+   "a",
+   "year,",
+   "and",
+   "rent",
+   "is",
+   "$3",
+   ",600",
+   "a",
+   "month."
+  ]
+ }
+]

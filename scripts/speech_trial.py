@@ -62,19 +62,39 @@ def main() -> int:
                 onset_err.append(abs(words[0][1] - loud[0] / sr))
                 end_err.append(abs(words[-1][2] - loud[-1] / sr))
             bad_order += any(b[1] < a[1] or b[1] < 0 or b[2] > dur + 0.5 for a, b in zip(words, words[1:]))
+        run.end = float(loud[-1] / sr) if len(loud) else None
+        run.words = words
         return words
 
     samples = []
+    import collections
+    kinds = collections.Counter()
+    missed = []
     for it in lines["clean"]:
         words = run(it["say"])
-        d = sc.compare([it["say"]], words)["diffs"]
+        d = sc.compare([it["say"]], words, run.end)["diffs"]
+        kinds["tail_suspect" if any(x["kind"] == "tail_suspect" for x in d) else ("other" if d else "none")] += 1
         if d and len(samples) < 8:
             samples.append({"say": it["say"], "heard_words": [w for w, _, _ in words], "diffs": d})
         out["clean"].append({"id": it["id"], "diffs": len(d), "critical": sum(x["critical"] for x in d)})
     for it in lines["injected"]:
-        d = sc.compare([it["orig"]], run(it["say"]))["diffs"]
+        d = sc.compare([it["orig"]], run(it["say"]), run.end)["diffs"]
+        if not d or not any(x["critical"] for x in d):
+            missed.append({"cat": it["cat"], "orig": it["orig"], "say": it["say"], "heard_words": [w for w, _, _ in run.words]})
         out["inj"].append({"id": it["id"], "cat": it["cat"], "diffs": len(d), "critical": sum(x["critical"] for x in d)})
     out["samples"] = samples
+    out["missed_injected"] = missed
+    out["clean_diff_kinds"] = dict(kinds)
+    try:
+        from huggingface_hub import HfApi
+        rev = Path(path).resolve().name
+        info_ = HfApi().model_info("Systran/faster-whisper-base.en", revision=rev, files_metadata=True)
+        lfs = {f.rfilename: (f.lfs.sha256 if getattr(f, "lfs", None) else None) for f in info_.siblings}
+        out["hf_reported_sha256"] = {k: v for k, v in lfs.items() if v}
+        pinned = {l.split()[1]: l.split()[0] for l in (Path(__file__).with_name("whisper_model.sha256")).read_text().splitlines() if l.strip()}
+        out["hf_vs_pinned_model_bin"] = bool(lfs.get("model.bin")) and lfs.get("model.bin") == pinned.get("model.bin")
+    except Exception as e:  # noqa: BLE001
+        out["hf_reported_sha256"] = f"unavailable: {type(e).__name__}"
     cl, ij = out.pop("clean"), out.pop("inj")
     cats = {}
     for x in ij:
