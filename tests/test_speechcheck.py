@@ -57,3 +57,13 @@ def test_item_is_na_without_the_recognizer_and_warn_with_evidence(tmp_path):
     ok = analysis.pronunciation_item(tmp_path, plan, lambda _: words("A nurse in Houston earns $84,000 a year. Rent went up 0.4% and wages did not keep up."))
     assert ok["result"] == "PASS" and ok["evidence"]
     assert analysis.pronunciation_item(tmp_path / "none", plan, missing)["result"] == "NA"
+
+
+def test_missing_model_folder_is_na_and_never_downloads(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    sf.write(tmp_path / "voice.wav", np.zeros(2400), 24000)
+    monkeypatch.setenv("PTA_MODEL_DIR", str(tmp_path / "nomodels"))
+    plan = {"script": [{"say": s} for s in LINES]}
+    r = analysis.pronunciation_item(tmp_path, plan)  # real transcribe: package or folder missing, either way NA
+    assert r["result"] == "NA" and r["reason"]

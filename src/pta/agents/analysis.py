@@ -327,6 +327,8 @@ def pronunciation_item(out: Path, plan: dict, transcriber=None) -> dict:
         heard = (transcriber or speechcheck.transcribe)(voice)
     except ImportError:
         return _na("pronunciation_roundtrip", "file", "faster-whisper is not installed in this runner (optional, P2)")
+    except FileNotFoundError:
+        return _na("pronunciation_roundtrip", "file", "the speech model folder (models/whisper-base.en) is not on this runner; nothing is downloaded during a run")
     r = speechcheck.compare([line["say"] for line in plan["script"]], heard)
     crit = [d for d in r["diffs"] if d["critical"]]
     ev = crit or [{"t": 0.0, "t_end": round(heard[-1][2], 2) if heard else 0.0, "line": 0, "note": "no critical difference over the whole narration"}]
