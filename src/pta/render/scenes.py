@@ -268,16 +268,23 @@ def _months(a: str, b: str) -> int:
     return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
 
 
+def line_axes(sp: dict) -> tuple:
+    """(x0, x1, y0, y1, X(month) -> x, Y(value) -> y) of line_chart in virtual canvas pixels. Shared by the drawing and agents/graph_check.py."""
+    x0, x1, y0, y1 = 170, 940, 420, 1150
+    ymin, ymax = sp["y"]
+    span = _months(sp["from"], sp["to"])
+    X: Callable[[str], float] = lambda ym: lerp(x0, x1, _months(sp["from"], ym) / span)
+    Y: Callable[[float], float] = lambda v: lerp(y1, y0, (v - ymin) / (ymax - ymin))
+    return x0, x1, y0, y1, X, Y
+
+
 def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 58, "Bold", floor=TITLE_FLOOR), INK, "Bold")
     ser = _series(sp, ctx)
     k = _tempo(sp)
-    x0, x1, y0, y1 = 170, 940, 420, 1150
+    x0, x1, y0, y1, X, Y = line_axes(sp)
     ymin, ymax = sp["y"]
     fmt = sp.get("fmt", "{:.0f}")
-    span = _months(sp["from"], sp["to"])
-    X: Callable[[str], float] = lambda ym: lerp(x0, x1, _months(sp["from"], ym) / span)
-    Y: Callable[[float], float] = lambda v: lerp(y1, y0, (v - ymin) / (ymax - ymin))
     for v in sp["ticks"]:
         c.line([(x0, Y(v)), (x1, Y(v))], GRID, 3)
         c.text(x0 - 18, Y(v), _fmt(fmt, v), 34, SOFT, "SemiBold", "rm")

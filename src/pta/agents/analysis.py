@@ -342,14 +342,15 @@ def graph_plan_items(out: Path, plan: dict, tl: dict) -> list[dict]:
     """Graph integrity, planned geometry (graph_check): bars / stack parts vs the plan values. Also compares the geometry the
     renderer recorded in render_manifest.json with what the plan implies today."""
     from . import graph_check
-    items = graph_check.plan_items(plan, tl)
+    load = _dataset_loader()
+    items = graph_check.plan_items(plan, tl, load)
     mf = out / "render_manifest.json"
     if mf.exists():
         rec = json.loads(mf.read_text()).get("graph_geometry")
         if rec is None:
             items.append(_na("graph_manifest_recorded", "plan", "this render predates the geometry record in render_manifest.json"))
         else:
-            now = json.loads(json.dumps(graph_check.manifest(plan, tl)))
+            now = json.loads(json.dumps(graph_check.manifest(plan, tl, load)))
             same = rec == now
             items.append(_item("graph_manifest_recorded", "plan", "PASS" if same else "WARN", measured=0 if same else 1, unit="charts whose recorded geometry differs from the plan",
                                threshold=0, method="render_manifest.json graph_geometry vs geometry recomputed from plan.json + timeline.json",
@@ -359,7 +360,13 @@ def graph_plan_items(out: Path, plan: dict, tl: dict) -> list[dict]:
 
 def graph_file_items(plan: dict, tl: dict, video: Path) -> list[dict]:
     from . import graph_check
-    return graph_check.file_items(plan, tl, video)
+    return graph_check.file_items(plan, tl, video, _dataset_loader())
+
+
+def _dataset_loader():
+    """Dataset series by id from the cached datasets, or None-like loader that raises (the chart is then listed as not checked)."""
+    from ..adapters.datasets import store
+    return lambda ds: store.load(ds)[0]
 
 
 def pronunciation_item(out: Path, plan: dict, transcriber=None, timeout: float = SPEECH_TIMEOUT_S) -> dict:

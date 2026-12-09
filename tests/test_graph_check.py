@@ -210,3 +210,83 @@ def test_real_mp4_clean_and_seeded_fault(tmp_path, short):
     video, tl = _mp4(tmp_path, t, d)
     items = {i["id"]: i for i in g.file_items(t, tl, video)}
     assert items["graph_bars_file"]["result"] == "WARN" and items["graph_bars_file"]["evidence"][0]["t"] > 0
+
+
+# ------------------------------------------------------------ line_chart (layer A/B plan side, layer C pixels)
+
+DL = H.data_load()
+
+
+def run_line(true_plan, drawn_plan):
+    tl = H.timeline(true_plan)
+    return g.file_findings(true_plan, tl, H.loader(drawn_plan, tl), DL)
+
+
+@pytest.mark.parametrize("fmt", ["short", "long"])
+def test_sample_plans_line_charts_have_no_pixel_problem(fmt):
+    """Real plan content, every chart (bars and lines): no false alarm."""
+    p = H.base_plan(fmt)
+    r = run_line(p, p)
+    assert r["problems"] == [] and len(r["measured"]) >= 3, r["problems"][:3]
+    assert any(m["scene"] == "line_chart" for m in r["measured"])
+
+
+def test_line_seeded_faults_are_detected(short):
+    ok = H.line()
+    for drawn in (H.line(y=(200, 300), ticks=(230, 250)),            # y scale drawn differently
+                  H.line(frm="2015-07", to="2019-12"),               # x range drawn differently (line shifted)
+                  H.line(y=(220, 250), ticks=(230, 240))):           # squeezed axis: line leaves the box
+        t, d = H.with_scene(short, ok), H.with_scene(short, drawn)
+        assert run_line(t, d)["problems"], drawn
+
+
+def test_line_plan_side_faults():
+    plan = lambda sp: H.with_scene(H.base_plan("short"), sp)  # noqa: E731
+    f = g.plan_findings(plan(H.line(y=(230, 250))), H.timeline(plan(H.line())), load=DL)
+    assert any("leaves the axis range" in p["problem"] for p in f["scale"])
+    sp = H.line(mark={"date": "2017-06", "label": "9.9%", "at": 1.0})
+    f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
+    assert any("does not match the series" in p["problem"] for p in f["values"])
+    sp = H.line(mark={"date": "2030-01", "label": "1", "at": 1.0})
+    f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
+    assert any("not in the series" in p["problem"] for p in f["values"])
+    sp = H.line(mark={"date": "2017-06", "label": "$999,999,999.00", "dx": 500, "at": 1.0})
+    f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
+    assert any("out of the frame" in p["problem"] for p in f["layout"])
+
+
+def test_marked_number_that_matches_the_series_passes():
+    p = H.with_scene(H.base_plan("short"), H.line(transform="yoy", y=(-1, 11), ticks=(0, 5, 10), fmt="{:.0f}%", frm="2015-01", to="2024-12",
+                                                    mark={"date": "2022-06", "label": "9.1%", "at": 1.0}))
+    f = g.plan_findings(p, H.timeline(p), load=DL)
+    assert not f["values"], f["values"]
+
+
+# ------------------------------------------------------------ unsupported or unreadable is never a pass
+
+def test_vs_board_and_unreadable_line_are_listed_not_passed(short):
+    plan = H.with_scene(short, H.line())
+    tl = H.timeline(plan)
+    items = {i["id"]: i for i in g.plan_items(plan, tl, None)}  # no dataset loader: the line chart cannot be checked
+    un = items["graph_unchecked_scenes"]
+    assert un["result"] == "WARN" and any(e["type"] == "line_chart" and "not readable" in e["why"] for e in un["evidence"])
+    only_unsupported = H.base_plan("short")
+    only_unsupported["script"] = [{**l, "scene": {"type": "big_number", "value": 5, "fmt": "{:.0f}"}} for l in only_unsupported["script"]]
+    items = g.plan_items(only_unsupported, H.timeline(only_unsupported))
+    assert all(i["result"] == "NA" for i in items if i["id"].endswith("_plan"))
+
+
+def test_items_carry_their_layer(short):
+    plan = H.with_scene(short, H.bars([100, 246]))
+    tl = H.timeline(plan)
+    layers = {i["id"]: i.get("layer") for i in g.plan_items(plan, tl, DL)}
+    assert layers["graph_values_plan"] == "A" and layers["graph_scale_plan"] == "B" and layers["graph_layout_plan"] == "B"
+    assert "limits" not in json.dumps(layers) and g.BAR_LIMITS.startswith("detection limit")
+    assert "79.17%" in g.BAR_LIMITS and "0/48" in g.BAR_LIMITS
+
+
+def test_manifest_has_line_charts(short):
+    plan = H.with_scene(short, H.line())
+    m = g.manifest(plan, H.timeline(plan), DL)
+    ln = [c for c in m if c["type"] == "line_chart"]
+    assert ln and json.loads(json.dumps(ln)) == ln and ln[0]["n_points"] == 60

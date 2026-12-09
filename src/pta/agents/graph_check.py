@@ -9,7 +9,19 @@
 A manifest of the first kind is NOT proof about the video; only the second kind looks at the video. Digits in the frame are
 not read (no OCR dependency), so the printed number is checked from the plan side only and says so.
 
-Covered scenes: bar_compare, stack_bar. line_chart and vs_board are listed as not checked (graph_unchecked_scenes).
+Three layers, recorded separately (item field "layer"):
+  A  source data and the number shown      graph_values_plan                     (plan)
+  B  chart arithmetic and coordinates      graph_scale / layout / palette / settle_plan  (plan; geometry shared with the renderer)
+  C  final rendered pixels                 graph_bars_file / graph_line_file     (decoded mp4)
+A shared coordinate function could be wrong in both the drawing and the check, so tests/test_graph_golden.py pins hand-computed
+coordinates and measures the raw canvas without calling the shared functions.
+
+Covered scenes: bar_compare, stack_bar, line_chart. vs_board is listed as not checked (graph_unchecked_scenes). A scene type the check
+does not cover is never reported as passed.
+
+Measured limits (2026-12-09, seeded faults rendered by the production renderer): a bar drawn 1% off is not detected (0/48), 3% off is
+detected 38/48 (79.17%), 5% 41/48, 10% 45/48, 25% and over 48/48; small bars and lower resolutions detect less. Digits printed in the frame are
+not read (no OCR).
 Shadow only: nothing here changes a verdict, a render or an upload. Cost: 0 (FFmpeg, numpy, Pillow already in use).
 """
 from __future__ import annotations
@@ -25,8 +37,12 @@ from ..render import frames as rframes
 from ..render import scenes, style
 from .analysis import _item, _na
 
-CHART_TYPES = ("bar_compare", "stack_bar")
-UNCHECKED_TYPES = ("line_chart", "vs_board")
+CHART_TYPES = ("bar_compare", "stack_bar", "line_chart")
+UNCHECKED_TYPES = ("vs_board",)
+BAR_LIMITS = "detection limit about 3 px + 1.5% of a bar; measured: 1% error 0/48 detected, 3% 38/48 (79.17%), 5% 41/48, 10% 45/48, 25%+ 48/48; small bars and low resolution detect less"
+LINE_SAMPLES = 14          # points of the series tested in the frame
+LINE_HIT_PX = 3            # the line stroke must cover the expected point within this many frame pixels
+LINE_LIMITS = "a point drawn about 8+ px (about 1% of the chart height) off the expected place is caught; smaller shifts and the shape between sampled points are not"
 
 # thresholds: "design" hypotheses, not enforceable
 REL_TOL = 0.015            # relative length error allowed on top of ABS_TOL_PX
@@ -55,8 +71,35 @@ def _num(text: str) -> float | None:
     return float(m.group(0).replace(",", "")) if m else None
 
 
-def charts(plan: dict, tl: dict) -> list[dict]:
-    """Every bar chart scene as it is drawn (opening tempo and VS opening applied), with its fully grown geometry."""
+def _line_geometry(sp: dict, load) -> dict:
+    """Series and coordinates of a line_chart (raises when the dataset cannot be read here)."""
+    ser = scenes._series(sp, {"load": load})
+    x0, x1, y0, y1, X, Y = scenes.line_axes(sp)
+    k = scenes._tempo(sp)
+    pts = [{"ym": ym, "v": v, "x": X(ym), "y": Y(v)} for ym, v in ser]
+    mark = sp.get("mark")
+    mk = None
+    if mark:
+        mv = dict(ser).get(mark["date"])
+        mk = {"date": mark["date"], "label": mark["label"], "value": mv, "x": X(mark["date"]) , "y": None if mv is None else Y(mv),
+              "dx": float(mark.get("dx", 0)), "dy": float(mark.get("dy", 0))}
+    return {"box": (x0, x1, y0, y1), "ymin": sp["y"][0], "ymax": sp["y"][1], "ticks": [(v, Y(v)) for v in sp["ticks"]], "points": pts, "mark": mk,
+            "fmt": sp.get("fmt", "{:.0f}"), "draw_end": float(sp.get("draw_secs", 3.0)) * k, "k": k, "X": X, "Y": Y}
+
+
+def _line_settle(sp: dict, L: dict) -> float:
+    k = L["k"]
+    t = L["draw_end"]
+    if sp.get("mark"):
+        t = max(t, float(sp["mark"]["at"]) * k + 0.4)  # the dot and its number pop in over 0.4 s
+    if sp.get("callout"):
+        t = max(t, float(sp["callout"]["at"]) * k + 0.35)
+    return t
+
+
+def charts(plan: dict, tl: dict, load=None) -> list[dict]:
+    """Every covered chart scene as it is drawn (opening tempo and VS opening applied), with its fully grown geometry.
+    A line_chart whose dataset cannot be loaded is left out here and named by unchecked()."""
     out = []
     for i, line in enumerate(plan["script"]):
         sp = scenes.staged(line["scene"], i, plan)
@@ -64,26 +107,52 @@ def charts(plan: dict, tl: dict) -> list[dict]:
         if ty not in CHART_TYPES:
             continue
         dur = tl["ends"][i] - tl["starts"][i]
-        ch = {"line": i, "type": ty, "t": round(tl["starts"][i], 2), "t_end": round(tl["ends"][i], 2), "dur": dur, "spec": sp,
-              "settle": scenes.settle_time(sp, dur)}
-        ch["layout"] = scenes.bar_layout(sp) if ty == "bar_compare" else scenes.stack_layout(sp)
+        ch = {"line": i, "type": ty, "t": round(tl["starts"][i], 2), "t_end": round(tl["ends"][i], 2), "dur": dur, "spec": sp, "settle": None}
+        if ty == "line_chart":
+            if load is None:
+                continue
+            try:
+                ch["layout"] = _line_geometry(sp, load)
+            except Exception:  # noqa: BLE001  no data here: named in unchecked(), never passed
+                continue
+            ch["settle"] = _line_settle(sp, ch["layout"])
+        else:
+            ch["settle"] = scenes.settle_time(sp, dur)
+            ch["layout"] = scenes.bar_layout(sp) if ty == "bar_compare" else scenes.stack_layout(sp)
         out.append(ch)
     return out
 
 
-def unchecked(plan: dict, tl: dict) -> list[dict]:
-    return [{"t": round(tl["starts"][i], 2), "t_end": round(tl["ends"][i], 2), "line": i, "type": scenes.staged(l["scene"], i, plan)["type"]}
-            for i, l in enumerate(plan["script"]) if scenes.staged(l["scene"], i, plan)["type"] in UNCHECKED_TYPES]
+def unchecked(plan: dict, tl: dict, load=None) -> list[dict]:
+    """Scenes this check did not cover, each with the reason. They are never counted as passed."""
+    covered = {c["line"] for c in charts(plan, tl, load)}
+    out = []
+    for i, l in enumerate(plan["script"]):
+        ty = scenes.staged(l["scene"], i, plan)["type"]
+        if ty in UNCHECKED_TYPES:
+            why = "no geometry check for this scene type yet"
+        elif ty in CHART_TYPES and i not in covered:
+            why = "dataset not readable in this environment" if ty == "line_chart" else "not measurable"
+        else:
+            continue
+        out.append({"t": round(tl["starts"][i], 2), "t_end": round(tl["ends"][i], 2), "line": i, "type": ty, "why": why})
+    return out
 
 
-def manifest(plan: dict, tl: dict) -> list[dict]:
+def manifest(plan: dict, tl: dict, load=None) -> list[dict]:
     """What the renderer meant to draw on each bar chart: written next to the render so a later reader can see the intent.
     A record of intent only: the file check below is what looks at the video."""
     res = []
-    for ch in charts(plan, tl):
+    for ch in charts(plan, tl, load):
         L, ty = ch["layout"], ch["type"]
         base = {"line": ch["line"], "type": ty, "t": ch["t"], "t_end": ch["t_end"], "settle_s": None if ch["settle"] is None else round(ch["settle"], 3)}
-        if ty == "bar_compare":
+        if ty == "line_chart":
+            pts = L["points"]
+            base.update({"box": list(L["box"]), "ymin": L["ymin"], "ymax": L["ymax"], "fmt": L["fmt"], "n_points": len(pts),
+                         "first": {k: round(v, 3) if isinstance(v, float) else v for k, v in pts[0].items()} if pts else None,
+                         "last": {k: round(v, 3) if isinstance(v, float) else v for k, v in pts[-1].items()} if pts else None,
+                         "mark": None if L["mark"] is None else {k: (round(v, 3) if isinstance(v, float) else v) for k, v in L["mark"].items()}})
+        elif ty == "bar_compare":
             base.update({"vmax": L["vmax"], "fmt": L["fmt"], "x0": L["x0"], "track_len": L["full"],
                          "bars": [{"label": r["label"], "value": r["value"], "text": scenes._fmt(L["fmt"], r["value"]), "color": r["color"],
                                    "len": round(r["full_len"], 3), "y0": round(r["bar_y0"], 2), "y1": round(r["bar_y1"], 2)} for r in L["rows"]]})
@@ -106,7 +175,50 @@ def _label_inside(L: dict, r: dict) -> bool:
     return 120 + r["full_len"] + 24 + style.font(size * style.SS).getlength(label) / style.SS > style.STAGE_W - 40
 
 
-def plan_findings(plan: dict, tl: dict, canvas_w: float | None = None) -> dict[str, list[dict]]:
+def _line_plan(ch: dict, bad, canvas_w: float) -> None:
+    """Plan-side findings of one line_chart: layer A (the number shown for the mark), layer B (axis range, points, label placement, hold)."""
+    sp, L = ch["spec"], ch["layout"]
+    pts, mk = L["points"], L["mark"]
+    x0, x1, y0, y1 = L["box"]
+    if len(pts) < 2:
+        bad("values", ch, "fewer than two data points in the range: nothing to draw", points=len(pts))
+        return
+    if mk is not None:
+        if mk["value"] is None:
+            bad("values", ch, "marked date is not in the series", date=mk["date"])
+        else:
+            shown = _num(mk["label"])
+            dec = len(mk["label"].split(".")[1].rstrip("%$x ")) if "." in mk["label"] else 0
+            if shown is None or abs(abs(shown) - abs(mk["value"])) > 0.5 * 10 ** -dec + 1e-9:
+                bad("values", ch, "marked number does not match the series value at that date", date=mk["date"], label=mk["label"], value=round(mk["value"], 4))
+    if L["ymax"] <= L["ymin"]:
+        bad("scale", ch, "axis range is empty or reversed", y=[L["ymin"], L["ymax"]])
+    else:
+        out = [p for p in pts if not (L["ymin"] <= p["v"] <= L["ymax"])]
+        if out:
+            worst = max(out, key=lambda p: max(L["ymin"] - p["v"], p["v"] - L["ymax"]))
+            bad("scale", ch, "series leaves the axis range: the line is drawn outside the chart box", points=len(out), month=worst["ym"], value=round(worst["v"], 3), y=[L["ymin"], L["ymax"]])
+        for v, y in L["ticks"]:
+            if not (L["ymin"] <= v <= L["ymax"]):
+                bad("scale", ch, "tick outside the axis range", tick=v)
+        if len(L["ticks"]) < 2:
+            bad("scale", ch, "fewer than two y ticks: the scale cannot be read")
+    if mk is not None and mk["y"] is not None:
+        lab_w = style.font(84 * style.SS).getlength(mk["label"]) / style.SS
+        lx = mk["x"] + mk["dx"]
+        if lx - lab_w / 2 < 0 or lx + lab_w / 2 > canvas_w:
+            bad("layout", ch, "marked number runs out of the frame", label=mk["label"], x=round(lx))
+    call = sp.get("callout")
+    if call:
+        tw = style.font(46 * style.SS).getlength(call["text"]) / style.SS
+        bx = float(call.get("x", 420))
+        if bx - tw / 2 - 30 < 0 or bx + tw / 2 + 30 > canvas_w:
+            bad("layout", ch, "callout box runs out of the frame", text=call["text"])
+    if ch["settle"] is not None and ch["dur"] - ch["settle"] < MIN_HOLD_S:
+        bad("settle", ch, "line, mark or callout still moving %.1f s before the cut" % MIN_HOLD_S, hold_s=round(ch["dur"] - ch["settle"], 2), settle_s=round(ch["settle"], 2))
+
+
+def plan_findings(plan: dict, tl: dict, canvas_w: float | None = None, load=None) -> dict[str, list[dict]]:
     """Per question, the list of problems (each with t / t_end / line and what is wrong). Empty list = nothing found."""
     f: dict[str, list[dict]] = {"values": [], "scale": [], "layout": [], "palette": [], "settle": []}
     canvas_w = canvas_w or style.STAGE_W
@@ -114,8 +226,11 @@ def plan_findings(plan: dict, tl: dict, canvas_w: float | None = None) -> dict[s
     def bad(q, ch, what, **kw):
         f[q].append({"t": ch["t"], "t_end": ch["t_end"], "line": ch["line"], "scene": ch["type"], "problem": what, **kw})
 
-    for ch in charts(plan, tl):
+    for ch in charts(plan, tl, load):
         sp, L, ty = ch["spec"], ch["layout"], ch["type"]
+        if ty == "line_chart":
+            _line_plan(ch, bad, canvas_w)
+            continue
         fmt = L["fmt"]
         dec = _decimals(fmt)
         if not re.search(r"[$%€£]|x\}|x$|\}\s*[A-Za-z]", fmt) and not re.search(r"[$%€£]", fmt):
@@ -201,31 +316,38 @@ def plan_findings(plan: dict, tl: dict, canvas_w: float | None = None) -> dict[s
     return f
 
 
-def plan_items(plan: dict, tl: dict) -> list[dict]:
-    cs = charts(plan, tl)
-    un = unchecked(plan, tl)
+LAYER = {"values": "A", "scale": "B", "layout": "B", "palette": "B", "settle": "B"}
+
+
+def plan_items(plan: dict, tl: dict, load=None) -> list[dict]:
+    cs = charts(plan, tl, load)
+    un = unchecked(plan, tl, load)
     items = []
     if not cs:
-        for q in ("values", "scale", "layout", "palette", "settle"):
-            items.append(_na(f"graph_{q}_plan", "plan", "no bar_compare / stack_bar scene in this video"))
+        for q in LAYER:
+            items.append(_na(f"graph_{q}_plan", "plan", "no covered chart scene (bar_compare / stack_bar / line_chart) could be checked in this video"))
     else:
-        f = plan_findings(plan, tl)
+        f = plan_findings(plan, tl, load=load)
         meth = {
-            "values": "displayed text vs value (fmt rounding), unit sign, negative / non-finite values, rounding collisions",
-            "scale": "axis from zero, axis max >= largest value, bar length proportional to value (scenes.bar_layout), tiny bars, stack parts sum to total",
-            "layout": "number inside/beside bar fits the frame, rows do not touch, last bar clear of the caption zone",
+            "values": "displayed text vs value (fmt rounding), unit sign, negative / non-finite values, rounding collisions; line chart: marked number vs series value",
+            "scale": "axis from zero, axis max >= largest value, bar length proportional to value (scenes.bar_layout), tiny bars, stack parts sum to total; line chart: series inside the axis range, ticks inside range",
+            "layout": "number inside/beside bar fits the frame, rows do not touch, last bar clear of the caption zone; line chart: mark label and callout inside the frame",
             "palette": "colour names known to the preset, colours inside the channel palette, neighbouring stack parts distinguishable",
-            "settle": "time the final numbers stay on screen after the last bar lands",
+            "settle": "time the final numbers stay on screen after the last bar lands (line chart: after the line, mark and callout)",
         }
-        for q in ("values", "scale", "layout", "palette", "settle"):
+        for q in LAYER:
             probs = f[q]
             ev = probs[:10] or [{"t": cs[0]["t"], "t_end": cs[0]["t_end"], "note": f"{len(cs)} chart scene(s), no problem found"}]
-            items.append(_item(f"graph_{q}_plan", "plan", "WARN" if probs else "PASS", measured=len(probs), unit="problems", threshold=0,
-                               method="planned geometry (what the renderer was told to draw), NOT the video: " + meth[q], evidence=ev))
+            it = _item(f"graph_{q}_plan", "plan", "WARN" if probs else "PASS", measured=len(probs), unit="problems", threshold=0,
+                       method="planned geometry (what the renderer was told to draw), NOT the video: " + meth[q], evidence=ev)
+            it["layer"] = LAYER[q]
+            items.append(it)
     if un:
         types = sorted({u["type"] for u in un})
-        items.append(_item("graph_unchecked_scenes", "plan", "WARN", measured=len(un), unit="scenes not covered by the graph check (UNVERIFIED): " + ", ".join(types),
-                           threshold=0, method="line_chart and vs_board have no geometry check yet; this item says they were skipped, not that they are right", evidence=un[:10]))
+        it = _item("graph_unchecked_scenes", "plan", "WARN", measured=len(un), unit="scenes not covered by the graph check (UNVERIFIED): " + ", ".join(types),
+                   threshold=0, method="scenes without a geometry check (or without readable data) are listed here; skipped is not the same as right", evidence=un[:10])
+        it["layer"] = "A,B,C"
+        items.append(it)
     return items
 
 
@@ -352,10 +474,10 @@ def measure_bar(im: np.ndarray, fx, fy, row: dict, colour, inside: bool = False)
             "expected_left": exp_l, "expected_right": exp_r, "len_px": (best[1] + 1 - best[0]) if best else None, "expected_len_px": exp_r - exp_l}
 
 
-def file_findings(plan: dict, tl: dict, load: Callable[[int], np.ndarray | None]) -> dict:
+def file_findings(plan: dict, tl: dict, load: Callable[[int], np.ndarray | None], data_load=None) -> dict:
     """Measure every covered chart in the frames `load(n)` returns. Returns {"problems": [...], "measured": [...], "skipped": [...]}."""
     problems, measured, skipped = [], [], []
-    for ch in charts(plan, tl):
+    for ch in charts(plan, tl, data_load):
         base = {"t": ch["t"], "t_end": ch["t_end"], "line": ch["line"], "scene": ch["type"]}
         st = sample_time(plan, tl, ch)
         if st is None:
@@ -369,6 +491,23 @@ def file_findings(plan: dict, tl: dict, load: Callable[[int], np.ndarray | None]
         fx, fy = _transform(plan, tl, ch["line"], lt, ch["spec"])
         ev = {**base, "frame": n, "sampled_t": round(n / style.FPS, 2)}
         L = ch["layout"]
+        if ch["type"] == "line_chart":
+            pts = L["points"]
+            idx = sorted({round(i * (len(pts) - 1) / (LINE_SAMPLES - 1)) for i in range(LINE_SAMPLES)})
+            h, w, _ = im.shape
+            ink, red = _near(im, PALETTE["INK"]), _near(im, PALETTE["RED"])
+            hit = ink | red
+            n_ok = 0
+            for i in idx:
+                ex, ey = int(round(fx(pts[i]["x"]))), int(round(fy(pts[i]["y"])))
+                win = hit[max(0, ey - LINE_HIT_PX): ey + LINE_HIT_PX + 1, max(0, ex - LINE_HIT_PX): ex + LINE_HIT_PX + 1]
+                if win.size and win.any():
+                    n_ok += 1
+                else:
+                    problems.append({**ev, "month": pts[i]["ym"], "problem": "no line pixel where the data point should be (line moved, wrong scale or point missing)",
+                                     "expected_xy": [ex, ey], "value": round(pts[i]["v"], 3)})
+            measured.append({**ev, "bars": len(idx), "points_on_line": n_ok})
+            continue
         if ch["type"] == "bar_compare":
             ms = []
             for r, b in zip(L["rows"], ch["spec"]["bars"]):
@@ -420,13 +559,13 @@ def file_findings(plan: dict, tl: dict, load: Callable[[int], np.ndarray | None]
     return {"problems": problems, "measured": measured, "skipped": skipped}
 
 
-def file_items(plan: dict, tl: dict, video: Path) -> list[dict]:
-    cs = charts(plan, tl)
+def file_items(plan: dict, tl: dict, video: Path, data_load=None) -> list[dict]:
+    cs = charts(plan, tl, data_load)
     if not cs:
-        return [_na("graph_bars_file", "file", "no bar_compare / stack_bar scene in this video"),
+        return [_na("graph_bars_file", "file", "no covered chart scene could be measured in this video"),
                 _na("graph_text_file", "file", "digits printed in the frame are not read (no OCR): the printed number is checked from the plan side only")]
     size = style.FORMATS[plan["format"]]
-    r = file_findings(plan, tl, video_frame_loader(video, size))
+    r = file_findings(plan, tl, video_frame_loader(video, size), data_load)
     items = []
     if not r["measured"]:
         why = "; ".join(sorted({s["why"] for s in r["skipped"]})) or "nothing measurable"
@@ -435,7 +574,11 @@ def file_items(plan: dict, tl: dict, video: Path) -> list[dict]:
         probs = r["problems"]
         ev = probs[:10] or r["measured"][:3]
         items.append(_item("graph_bars_file", "file", "WARN" if probs else "PASS", measured=len(probs), unit=f"problems over {len(r['measured'])} measured chart(s); {len(r['skipped'])} item(s) skipped",
-                           threshold=0, method="decoded frame of the real mp4 at a settled moment; colour-run length along four rows per bar vs plan value (absolute and ratio to largest bar); stack boundaries vs part values",
+                           threshold=0, method="decoded frame of the real mp4 at a settled moment; bars: colour-run length along four rows per bar vs plan value (absolute and ratio to largest bar); stack: boundaries vs part values; "
+                           "line: the stroke must cover %d sampled data points. Limits: bars %s; lines %s" % (LINE_SAMPLES, BAR_LIMITS, LINE_LIMITS),
                            evidence=ev))
-    items.append(_na("graph_text_file", "file", "digits printed in the frame are not read (no OCR): the printed number is checked from the plan side only"))
+        items[-1]["layer"] = "C"
+    t = _na("graph_text_file", "file", "digits printed in the frame are not read (no OCR): the printed number is checked from the plan side only")
+    t["layer"] = "A (shown number in the pixels): UNVERIFIED"
+    items.append(t)
     return items
