@@ -1,0 +1,59 @@
+from pta.agents import analysis, speechcheck as sc
+
+
+def words(text, step=0.4):
+    return [(w, i * step, i * step + 0.3) for i, w in enumerate(text.split())]
+
+
+LINES = ["A nurse in Houston earns eighty four thousand dollars a year.", "Rent went up zero point four percent, and wages did not keep up."]
+
+
+def test_norm_spells_digits_like_the_script_says_them():
+    assert sc.norm("$84,000") == "eighty four thousand dollars".split()
+    assert sc.norm("0.4%") == "zero point four percent".split()
+    assert sc.norm("1970s") == ["nineteen", "seventies"]
+    assert sc.norm("In 1914, 111 years [BUZZER]") == "in nineteen fourteen one hundred eleven years".split()
+    assert sc.norm("2009") == "two thousand nine".split()
+
+
+def test_clean_reading_has_no_difference():
+    heard = words("A nurse in Houston earns $84,000 a year. Rent went up 0.4% and wages did not keep up.")
+    assert sc.compare(LINES, heard)["diffs"] == []
+
+
+def test_each_injected_error_kind_is_a_critical_difference_with_a_time():
+    cases = {
+        "amount": "A nurse in Houston earns forty eight thousand dollars a year. Rent went up zero point four percent, and wages did not keep up.",
+        "city": "A nurse in Austin earns eighty four thousand dollars a year. Rent went up zero point four percent, and wages did not keep up.",
+        "unit": "A nurse in Houston earns eighty four thousand dollars a month. Rent went up zero point four percent, and wages did not keep up.",
+        "decimal": "A nurse in Houston earns eighty four thousand dollars a year. Rent went up four point zero percent, and wages did not keep up.",
+        "negation": "A nurse in Houston earns eighty four thousand dollars a year. Rent went up zero point four percent, and wages did keep up.",
+        "omitted": "A nurse in Houston earns dollars a year. Rent went up zero point four percent, and wages did not keep up.",
+    }
+    for name, text in cases.items():
+        d = sc.compare(LINES, words(text))["diffs"]
+        assert d and any(x["critical"] for x in d), name
+        assert all(x["t_end"] >= x["t"] >= 0 for x in d)
+    assert sc.compare(LINES, words(cases["negation"]))["diffs"][0]["line"] == 1
+
+
+def test_minor_difference_is_not_critical():
+    d = sc.compare(["The thing is simple."], words("The thing was simple."))["diffs"]
+    assert d and not d[0]["critical"]
+
+
+def test_item_is_na_without_the_recognizer_and_warn_with_evidence(tmp_path):
+    import numpy as np
+    import soundfile as sf
+    sf.write(tmp_path / "voice.wav", np.zeros(2400), 24000)
+    plan = {"script": [{"say": s} for s in LINES]}
+
+    def missing(_):
+        raise ImportError("faster_whisper")
+    na = analysis.pronunciation_item(tmp_path, plan, missing)
+    assert na["result"] == "NA" and "faster-whisper" in na["reason"]
+    bad = analysis.pronunciation_item(tmp_path, plan, lambda _: words("A nurse in Austin earns eighty four thousand dollars a year."))
+    assert bad["result"] == "WARN" and bad["evidence"][0]["t"] >= 0
+    ok = analysis.pronunciation_item(tmp_path, plan, lambda _: words("A nurse in Houston earns $84,000 a year. Rent went up 0.4% and wages did not keep up."))
+    assert ok["result"] == "PASS" and ok["evidence"]
+    assert analysis.pronunciation_item(tmp_path / "none", plan, missing)["result"] == "NA"

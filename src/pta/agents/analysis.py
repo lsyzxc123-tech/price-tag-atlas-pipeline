@@ -28,7 +28,7 @@ import numpy as np
 
 from ..core.hashing import sha256_file
 
-ANALYZER_VERSION = "a1"
+ANALYZER_VERSION = "a2"
 
 # Thresholds. All "design": research hypotheses (VISUAL_ENGAGEMENT_STUDY 7 / VIDEO_ANALYSIS_DESIGN), not enforceable.
 MIN_SCENE_TYPES = {"short": 5, "long": 6}
@@ -313,9 +313,26 @@ def not_measured() -> list[dict]:
     return [
         _na("graph_geometry", "file", "the renderer does not record the coordinates it draws; bars/axes can only be checked after a renderer change (P1 follow-up)"),
         _na("palette_drift", "file", "needs the preset palette exported by style.py; not recorded yet (P1 follow-up)"),
-        _na("pronunciation_roundtrip", "file", "speech-to-text round trip is stage P2 and needs the owner's accuracy report first"),
         _na("first_frame_result_visible", "plan", "the renderer does not record whether the result number is on the first frame"),
     ]
+
+
+def pronunciation_item(out: Path, plan: dict, transcriber=None) -> dict:
+    """P2, shadow. Script text vs a speech-to-text reading of voice.wav. A candidate list, not a verdict (see speechcheck)."""
+    from . import speechcheck
+    voice = out / "voice.wav"
+    if not voice.exists():
+        return _na("pronunciation_roundtrip", "file", "voice.wav is missing from this render folder")
+    try:
+        heard = (transcriber or speechcheck.transcribe)(voice)
+    except ImportError:
+        return _na("pronunciation_roundtrip", "file", "faster-whisper is not installed in this runner (optional, P2)")
+    r = speechcheck.compare([line["say"] for line in plan["script"]], heard)
+    crit = [d for d in r["diffs"] if d["critical"]]
+    ev = crit or [{"t": 0.0, "t_end": round(heard[-1][2], 2) if heard else 0.0, "line": 0, "note": "no critical difference over the whole narration"}]
+    return _item("pronunciation_roundtrip", "file", "WARN" if crit else "PASS", measured=len(crit), unit="critical differences (numbers, units, negation); minor: %d" % (len(r["diffs"]) - len(crit)),
+                 threshold=0, basis="design; measured 2026-12-09 on a stand-in recognizer: ~5% of clean lines show a critical difference, so a WARN is a candidate to listen to",
+                 method="faster-whisper base.en int8 transcript vs script `say` words, both normalized (digits spelled out); t in voice.wav seconds", evidence=ev[:20])
 
 
 # ---------------------------------------------------------------- comparison, assembly
@@ -373,6 +390,7 @@ def analyze(out: Path, *, root: Path | None = None) -> dict:
     items += timed("cuts", lambda: cut_items(video, plan, tl, kind))
     items += timed("picture", lambda: picture_items(video, tl, kind))
     items += timed("audio", lambda: audio_items(video, out, tl))
+    items += timed("pronunciation_roundtrip", lambda: pronunciation_item(out, plan))
     items += not_measured()
     res = {"video_id": plan.get("video_id") or out.parents[1].name, "format": plan["format"], "video_sha256": sha256_file(video),
            "plan_sha256": planmod.plan_hash(planmod.load_raw(out / "plan.json")), "analyzer_version": ANALYZER_VERSION,
