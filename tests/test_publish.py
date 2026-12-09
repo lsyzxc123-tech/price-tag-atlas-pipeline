@@ -281,6 +281,11 @@ def test_metrics_collected_once_per_age(reviewed, con):
     # once the window has settled (48h + 96h) it is frozen: no re-read
     settled = analyst.collect(con, yt(s), NOW + dt.timedelta(hours=12 + 48 + 100))
     assert settled.get("refreshed", 0) == 0
+    # a closed window is re-read once into `views_settled`; the frozen `views` row is left as it was
+    assert settled["settled"] == 1
+    got = {r["name"]: r["value"] for r in con.execute("SELECT name, value FROM metrics WHERE age_hours=48")}
+    assert got["views_settled"] == 120.0 and got["views"] == 120.0
+    assert analyst.collect(con, yt(s), NOW + dt.timedelta(hours=12 + 48 + 101)).get("settled", 0) == 0
 
 
 def test_settings_migration_on_old_database(tmp_path):
