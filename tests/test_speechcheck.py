@@ -75,3 +75,12 @@ def test_number_pieces_from_faster_whisper_are_glued_back():
     heard = pieces[:2] + pieces[2:6]
     assert sc.compare(["That is two thousand one hundred dollars a month"], heard)["diffs"] == []
     assert sc.compare(["Rent went up two point seven percent and zero point four percent"], [("Rent", 0, .1), ("went", .1, .2), ("up", .2, .3), ("2", .3, .4), (".7%,", .4, .5), ("and", .5, .6), ("0", .6, .7), (".4", .7, .8), ("%", .8, .9)])["diffs"] == []
+
+
+def test_a_hanging_recognizer_costs_only_this_item(tmp_path):
+    import time
+    import numpy as np
+    import soundfile as sf
+    sf.write(tmp_path / "voice.wav", np.zeros(2400), 24000)
+    r = analysis.pronunciation_item(tmp_path, {"script": [{"say": "hi"}]}, lambda _: time.sleep(5), timeout=0.2)
+    assert r["result"] == "NA" and "still running" in r["reason"]

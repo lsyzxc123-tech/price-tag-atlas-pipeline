@@ -27,5 +27,7 @@ jobs:
           key: kokoro-v1.0
       - name: Voice model
         run: scripts/get_models.sh
+      - name: Pinned speech model (same script the daily run uses)
+        run: scripts/get_whisper.sh && ls -l models/whisper-base.en
       - name: Trial
         run: python scripts/speech_trial.py
