@@ -207,8 +207,25 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
                 out["snapshots"] += 1
             else:
                 out["refreshed"] = out.get("refreshed", 0) + 1
+        _settled_views(con, uploader, r, pub, age, have, out)
     con.commit()
     return out
+
+
+def _settled_views(con, uploader, r, pub, age, have, out) -> None:
+    """Reference only, never read by a verdict: `views_settled` is the same window re-read once after it closed
+    (age >= a + SETTLE_HOURS), stored beside the frozen `views`. Fills in snapshots frozen before the 96 h re-read existed."""
+    for a in AGES_HOURS:
+        if a not in have or age < a + SETTLE_HOURS:
+            continue
+        if con.execute("SELECT 1 FROM metrics WHERE video_id=? AND age_hours=? AND name='views_settled'", (r["video_id"], a)).fetchone():
+            continue
+        end = pub.date() + dt.timedelta(days=a // 24)  # same window end as the snapshot; age >= a + 96 h so it is already past
+        m = uploader.analytics(r["platform_video_id"], pub.date().isoformat(), end.isoformat())
+        if m and "views" in m:
+            con.execute("INSERT OR REPLACE INTO metrics(video_id, age_hours, name, value) VALUES(?,?,?,?)",
+                        (r["video_id"], a, "views_settled", float(m["views"])))
+            out["settled"] = out.get("settled", 0) + 1
 
 
 def _reference_views(con: sqlite3.Connection, uploader, r) -> None:
