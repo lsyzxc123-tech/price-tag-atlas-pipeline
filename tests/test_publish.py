@@ -274,9 +274,13 @@ def test_metrics_collected_once_per_age(reviewed, con):
     later = NOW + dt.timedelta(hours=12 + 50)
     first = analyst.collect(con, yt(s), later)
     assert first["went_public"] == 1 and first["snapshots"] == 1 and first["public"] == [[reviewed, s.video["id"]]]
-    assert analyst.collect(con, yt(s), later) == {"went_public": 0, "snapshots": 0}
-    rows = {r["name"]: (r["age_hours"], r["value"]) for r in con.execute("SELECT * FROM metrics")}
+    again = analyst.collect(con, yt(s), later)  # same age: not a new snapshot, but the open 48h window is re-read
+    assert again["snapshots"] == 0 and again["went_public"] == 0 and again["refreshed"] == 1
+    rows = {r["name"]: (r["age_hours"], r["value"]) for r in con.execute("SELECT * FROM metrics WHERE age_hours>0")}
     assert rows == {"views": (48, 120.0), "averageViewPercentage": (48, 61.5)}
+    # once the window has settled (48h + 96h) it is frozen: no re-read
+    settled = analyst.collect(con, yt(s), NOW + dt.timedelta(hours=12 + 48 + 100))
+    assert settled.get("refreshed", 0) == 0
 
 
 def test_settings_migration_on_old_database(tmp_path):

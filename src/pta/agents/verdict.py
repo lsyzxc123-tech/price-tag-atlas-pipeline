@@ -91,7 +91,9 @@ def collect(con: sqlite3.Connection, cfg: dict, targets: dict) -> list[dict]:
         ctr = con.execute("SELECT value FROM metrics WHERE video_id=? AND name='impressionsCtr' ORDER BY age_hours DESC LIMIT 1",
                           (p["video_id"],)).fetchone()
         gained = m.get("subscribersGained")
+        api = con.execute("SELECT value FROM metrics WHERE video_id=? AND name='apiViews' AND age_hours=0", (p["video_id"],)).fetchone()
         v = {"video_id": p["video_id"], "format": fmt, "age_h": m["age_hours"], "views": views, "base": base,
+             "engaged": engaged, "api_views": api["value"] if api else None,
              "stayed": 100 * engaged / views if engaged is not None and views else None,
              "finish": 100 * d["end"] if d else None, "hold": 100 * d["hold"] if d else None,
              "avg_viewed": m.get("averageViewPercentage"),
@@ -253,6 +255,10 @@ def build(con: sqlite3.Connection, now: dt.datetime | None = None, cfg: dict | N
                 full.append(f"- {v['video_id']}: 지표 없음 N/A")
                 continue
             tag = f"{TAG['m']} 조회 {_n(v['views'])}회 · {v['age_h'] // 24}일째"
+            if v.get("engaged") is not None:
+                tag += f" · 판정 기준 engaged {_n(v['engaged'])}회"
+            if v.get("api_views") is not None:
+                tag += f" · 공개 API 조회 {_n(v['api_views'])}회(참고, Studio 조회와 같은 기준)"
             if not v.get("judgeable"):
                 full.append(f"- {v['video_id']}: {tag} · {HOLD}(조회 {cfg['min_views']}회 또는 {cfg['min_age_hours']}시간 미만)")
                 continue
