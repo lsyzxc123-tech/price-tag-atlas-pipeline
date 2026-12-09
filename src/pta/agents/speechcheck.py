@@ -116,9 +116,15 @@ def glue_fragments(heard: list[tuple[str, float, float]]) -> list[tuple[str, flo
     return out
 
 
-def compare(lines: list[str], heard: list[tuple[str, float, float]]) -> dict:
+TAIL_SLACK_S = 0.15
+
+
+def compare(lines: list[str], heard: list[tuple[str, float, float]], speech_end: float | None = None) -> dict:
     """lines: the `say` text of each script line. heard: (word, start, end) of the recognizer, seconds in voice.wav.
-    Returns {diffs: [{line, t, t_end, expected, heard, critical}], expected_words, heard_words}."""
+    speech_end: when the voice really stops in the file (last loud sample, seconds). A difference that only ADDS heard words after
+    that moment is marked kind="tail_suspect" (the recognizer talking over silence). It is a label only: the difference stays in
+    the list, keeps its `critical` flag (numbers, units, negation still count), and nothing is deleted or treated as normal.
+    Returns {diffs: [{line, t, t_end, expected, heard, critical, kind}], expected_words, heard_words}."""
     exp, line_of = [], []
     for i, ln in enumerate(lines):
         w = norm(ln)
@@ -143,7 +149,8 @@ def compare(lines: list[str], heard: list[tuple[str, float, float]]) -> dict:
         else:
             t, t_end = 0.0, 0.0
         diffs.append({"line": line_of[i1] if i1 < len(line_of) else (line_of[-1] if line_of else 0), "t": round(t, 2), "t_end": round(max(t, t_end), 2),
-                      "expected": " ".join(e), "heard": " ".join(h), "critical": bool(set(e + h) & crit)})
+                      "expected": " ".join(e), "heard": " ".join(h), "critical": bool(set(e + h) & crit),
+                      "kind": "tail_suspect" if (speech_end is not None and not e and t >= speech_end - TAIL_SLACK_S) else "other"})
     return {"diffs": diffs, "expected_words": len(exp), "heard_words": len(got)}
 
 
@@ -153,6 +160,16 @@ MODEL_DIRNAME = "whisper-base.en"
 def model_path(model_dir: str | Path | None = None) -> Path:
     from ..core import config
     return Path(model_dir or config.MODEL_DIR) / MODEL_DIRNAME
+
+
+def speech_end_of(wav: Path, floor: float = 0.02) -> float | None:
+    """Seconds at which the last sample louder than `floor` ends (the real end of the voice), or None for a silent file."""
+    import soundfile as sf
+    x, sr = sf.read(str(wav), dtype="float32")
+    if x.ndim > 1:
+        x = x.mean(axis=1)
+    loud = (abs(x) > floor).nonzero()[0]
+    return float(loud[-1] + 1) / sr if len(loud) else None
 
 
 def transcribe(wav: Path, model_dir: str | Path | None = None) -> list[tuple[str, float, float]]:

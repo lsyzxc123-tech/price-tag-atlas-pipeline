@@ -363,11 +363,15 @@ def graph_file_items(plan: dict, tl: dict, video: Path) -> list[dict]:
 
 
 def pronunciation_item(out: Path, plan: dict, transcriber=None, timeout: float = SPEECH_TIMEOUT_S) -> dict:
-    """P2, shadow. Script text vs a speech-to-text reading of voice.wav. A candidate list, not a verdict (see speechcheck)."""
+    """P2, shadow. Script text vs a speech-to-text reading of voice.wav. A candidate list, not a verdict (see speechcheck).
+    Kept apart: critical differences (numbers, units, negation, names), recognizer talk after the voice has stopped
+    (`tail_suspect`, labelled never deleted), other minor differences. The raw transcript is kept in the item."""
+    import resource
     from . import speechcheck
     voice = out / "voice.wav"
     if not voice.exists():
         return _na("pronunciation_roundtrip", "file", "voice.wav is missing from this render folder")
+    t0 = time.perf_counter()
     try:
         heard = _within(transcriber or speechcheck.transcribe, voice, timeout)
     except TimeoutError as e:
@@ -376,12 +380,23 @@ def pronunciation_item(out: Path, plan: dict, transcriber=None, timeout: float =
         return _na("pronunciation_roundtrip", "file", "faster-whisper is not installed in this runner (optional, P2)")
     except FileNotFoundError:
         return _na("pronunciation_roundtrip", "file", "the speech model folder (models/whisper-base.en) is not on this runner; nothing is downloaded during a run")
-    r = speechcheck.compare([line["say"] for line in plan["script"]], heard)
+    took = round(time.perf_counter() - t0, 1)
+    end = speechcheck.speech_end_of(voice)
+    r = speechcheck.compare([line["say"] for line in plan["script"]], heard, end)
     crit = [d for d in r["diffs"] if d["critical"]]
-    ev = crit or [{"t": 0.0, "t_end": round(heard[-1][2], 2) if heard else 0.0, "line": 0, "note": "no critical difference over the whole narration"}]
-    return _item("pronunciation_roundtrip", "file", "WARN" if crit else "PASS", measured=len(crit), unit="critical differences (numbers, units, negation); minor: %d" % (len(r["diffs"]) - len(crit)),
-                 threshold=0, basis="design; measured 2026-12-09 on a stand-in recognizer: ~5% of clean lines show a critical difference, so a WARN is a candidate to listen to",
-                 method="faster-whisper base.en int8 transcript vs script `say` words, both normalized (digits spelled out); t in voice.wav seconds", evidence=ev[:20])
+    tail = [d for d in r["diffs"] if d["kind"] == "tail_suspect" and not d["critical"]]
+    minor = [d for d in r["diffs"] if not d["critical"] and d["kind"] != "tail_suspect"]
+    ev = crit + tail
+    if not ev:
+        ev = [{"t": 0.0, "t_end": round(heard[-1][2], 2) if heard else 0.0, "line": 0, "note": "no critical difference over the whole narration"}]
+    it = _item("pronunciation_roundtrip", "file", "WARN" if crit else "PASS", measured=len(crit),
+               unit=f"critical differences (numbers, units, negation, names); tail_suspect (talk after the voice stopped): {len(tail)}; minor: {len(minor)}",
+               threshold=0, basis="design; stand-in recognizer 2026-12-09: ~5% of clean lines show a critical difference and the rate against real listening is not yet known, so a WARN is a candidate to listen to",
+               method="faster-whisper base.en int8 transcript vs script `say` words, both normalized (digits spelled out); t in voice.wav seconds", evidence=ev[:20])
+    it["transcript"] = " ".join(w for w, _, _ in heard)
+    it["speech_end_s"] = None if end is None else round(end, 2)
+    it["recognizer_run"] = {"seconds": took, "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
+    return it
 
 
 # ---------------------------------------------------------------- comparison, assembly

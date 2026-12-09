@@ -84,3 +84,30 @@ def test_a_hanging_recognizer_costs_only_this_item(tmp_path):
     sf.write(tmp_path / "voice.wav", np.zeros(2400), 24000)
     r = analysis.pronunciation_item(tmp_path, {"script": [{"say": "hi"}]}, lambda _: time.sleep(5), timeout=0.2)
     assert r["result"] == "NA" and "still running" in r["reason"]
+
+
+def test_talk_after_the_voice_stopped_is_labelled_not_deleted():
+    heard = words("A nurse in Houston earns $84,000 a year.") + [("they", 6.0, 6.2), ("have", 6.2, 6.4), ("the", 6.4, 6.5), ("bigger", 6.5, 6.9), ("range", 6.9, 7.2)]
+    line = ["A nurse in Houston earns eighty four thousand dollars a year."]
+    r = sc.compare(line, heard, speech_end=4.0)
+    assert [d["kind"] for d in r["diffs"]] == ["tail_suspect"] and not r["diffs"][0]["critical"] and "bigger" in r["diffs"][0]["heard"]
+    assert sc.compare(line, heard)["diffs"][0]["kind"] == "other"  # no end time known: nothing is labelled
+    spoken_late = heard[:-5] + [("slowly", 3.0, 3.5)]
+    assert sc.compare(line, spoken_late, speech_end=4.0)["diffs"][0]["kind"] == "other"  # inside the speech: not a tail
+    num = words("A nurse in Houston earns $84,000 a year.") + [("ten", 6.0, 6.2), ("percent", 6.2, 6.5)]
+    d = sc.compare(line, num, speech_end=4.0)["diffs"][0]
+    assert d["kind"] == "tail_suspect" and d["critical"]  # numbers and units after the end still count
+
+
+def test_pronunciation_item_keeps_transcript_and_splits_the_kinds(tmp_path):
+    import numpy as np
+    import soundfile as sf
+    x = np.zeros(24000 * 5, dtype="float32")
+    x[:24000] = 0.3  # voice for the first second only
+    sf.write(tmp_path / "voice.wav", x, 24000)
+    plan = {"script": [{"say": "Rent went up zero point four percent."}]}
+    heard = [("Rent", 0.0, .2), ("went", .2, .4), ("up", .4, .6), ("0", .6, .7), (".4%.", .7, 1.0), ("Thanks", 3.0, 3.3), ("Max", 3.3, 3.6)]
+    it = analysis.pronunciation_item(tmp_path, plan, lambda _: heard)
+    assert it["result"] == "PASS" and "tail_suspect (talk after the voice stopped): 1" in it["unit"]
+    assert it["transcript"].endswith("Thanks Max") and it["speech_end_s"] == 1.0 and "peak_rss_mb" in it["recognizer_run"]
+    assert any(e.get("kind") == "tail_suspect" for e in it["evidence"])
