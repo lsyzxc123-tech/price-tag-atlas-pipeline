@@ -28,7 +28,7 @@ import numpy as np
 
 from ..core.hashing import sha256_file
 
-ANALYZER_VERSION = "a2"
+ANALYZER_VERSION = "a3"
 
 # Thresholds. All "design": research hypotheses (VISUAL_ENGAGEMENT_STUDY 7 / VIDEO_ANALYSIS_DESIGN), not enforceable.
 MIN_SCENE_TYPES = {"short": 5, "long": 6}
@@ -311,10 +311,32 @@ def audio_items(video: Path, out: Path, tl: dict) -> list[dict]:
 
 def not_measured() -> list[dict]:
     return [
-        _na("graph_geometry", "file", "the renderer does not record the coordinates it draws; bars/axes can only be checked after a renderer change (P1 follow-up)"),
-        _na("palette_drift", "file", "needs the preset palette exported by style.py; not recorded yet (P1 follow-up)"),
         _na("first_frame_result_visible", "plan", "the renderer does not record whether the result number is on the first frame"),
     ]
+
+
+def graph_plan_items(out: Path, plan: dict, tl: dict) -> list[dict]:
+    """Graph integrity, planned geometry (graph_check): bars / stack parts vs the plan values. Also compares the geometry the
+    renderer recorded in render_manifest.json with what the plan implies today."""
+    from . import graph_check
+    items = graph_check.plan_items(plan, tl)
+    mf = out / "render_manifest.json"
+    if mf.exists():
+        rec = json.loads(mf.read_text()).get("graph_geometry")
+        if rec is None:
+            items.append(_na("graph_manifest_recorded", "plan", "this render predates the geometry record in render_manifest.json"))
+        else:
+            now = json.loads(json.dumps(graph_check.manifest(plan, tl)))
+            same = rec == now
+            items.append(_item("graph_manifest_recorded", "plan", "PASS" if same else "WARN", measured=0 if same else 1, unit="charts whose recorded geometry differs from the plan",
+                               threshold=0, method="render_manifest.json graph_geometry vs geometry recomputed from plan.json + timeline.json",
+                               evidence=[{"t": 0.0, "t_end": round(tl["total"], 2), "recorded_charts": len(rec), "recomputed_charts": len(now)}]))
+    return items
+
+
+def graph_file_items(plan: dict, tl: dict, video: Path) -> list[dict]:
+    from . import graph_check
+    return graph_check.file_items(plan, tl, video)
 
 
 def pronunciation_item(out: Path, plan: dict, transcriber=None) -> dict:
@@ -391,6 +413,8 @@ def analyze(out: Path, *, root: Path | None = None) -> dict:
     items += timed("picture", lambda: picture_items(video, tl, kind))
     items += timed("audio", lambda: audio_items(video, out, tl))
     items += timed("pronunciation_roundtrip", lambda: pronunciation_item(out, plan))
+    items += timed("graph_plan", lambda: graph_plan_items(out, plan, tl))
+    items += timed("graph_file", lambda: graph_file_items(plan, tl, video))
     items += not_measured()
     res = {"video_id": plan.get("video_id") or out.parents[1].name, "format": plan["format"], "video_sha256": sha256_file(video),
            "plan_sha256": planmod.plan_hash(planmod.load_raw(out / "plan.json")), "analyzer_version": ANALYZER_VERSION,
