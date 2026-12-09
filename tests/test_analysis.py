@@ -92,8 +92,10 @@ def test_file_measurements_on_known_video(folder):
     assert ("first_cut_plan_vs_file", "file") not in by
     assert by[("clipping", "file")]["measured"] == 0
     assert by[("voice_over_bed", "file")]["result"] in ("PASS", "WARN")
-    for k in ("graph_geometry", "palette_drift", "pronunciation_roundtrip"):
+    for k in ("pronunciation_roundtrip", "graph_text_file", "graph_bars_file"):  # the test video is a 72x128 stand-in: no chart can be measured in it
         assert by[(k, "file")]["result"] == "NA" and by[(k, "file")]["reason"]
+    assert all(by[(f"graph_{q}_plan", "plan")]["result"] == "PASS" for q in ("values", "scale", "layout", "palette", "settle"))
+    assert ("graph_geometry", "file") not in by
     assert (out / "analysis.json").exists() and res["run_seconds"]["total"] > 0
 
 

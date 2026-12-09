@@ -188,25 +188,39 @@ def bar_timing(sp: dict, dur: float) -> tuple[list[float], float]:
     return [d * k for d in delays], grow * k
 
 
-def bar_compare(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
-    title = sp.get("title", "")
-    c.text(c.cx, 390, title, _fit(title, 62, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+def bar_layout(sp: dict) -> dict:
+    """Where bar_compare puts everything, in virtual canvas pixels, with every bar fully grown. The drawing code below and the
+    graph-integrity check (agents/graph_check.py) both read this, so the check can never drift from what is drawn."""
     bars = sp["bars"]
     vmax = float(sp.get("max") or max(float(b["value"]) for b in bars))
     full = 840.0  # px for vmax
-    fmt = sp.get("fmt", "{:.0f}")
     n = len(bars)
     step = min(340, 900 / n) if n <= 3 else 800 / n
     top = (560 if n <= 2 else 500) if n <= 3 else 440
     bh = (150 if n <= 2 else 130) if n <= 3 else step * 0.45  # bar thickness
     by = 62 if n <= 3 else 34                                  # bar offset below its label
     lab, num = (58, 96 if n <= 2 else 84) if n <= 3 else (40, 60)
-    delays, grow = bar_timing(sp, dur)
+    rows = []
     for k, b in enumerate(bars):
         y = top + k * step
-        p = ease((lt - delays[k]) / grow)
         v = float(b["value"])
-        length = full * v / vmax * p
+        rows.append({"label": b["label"], "value": v, "color": b.get("color"), "y": y, "bar_y0": y + by, "bar_y1": y + by + bh,
+                     "x0": 120.0, "track_x1": 120 + full, "full_len": full * v / vmax})
+    return {"vmax": vmax, "full": full, "x0": 120.0, "fmt": sp.get("fmt", "{:.0f}"), "step": step, "bh": bh, "by": by,
+            "label_size": lab, "num_size": num, "rows": rows}
+
+
+def bar_compare(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
+    title = sp.get("title", "")
+    c.text(c.cx, 390, title, _fit(title, 62, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+    g = bar_layout(sp)
+    full, fmt, by, bh, lab, num = g["full"], g["fmt"], g["by"], g["bh"], g["label_size"], g["num_size"]
+    delays, grow = bar_timing(sp, dur)
+    for k, (b, r) in enumerate(zip(sp["bars"], g["rows"])):
+        y = r["y"]
+        p = ease((lt - delays[k]) / grow)
+        v = r["value"]
+        length = r["full_len"] * p
         colr = _col(b.get("color"))
         c.text(120, y, b["label"], lab, INK, "Bold", "lm")
         c.rect(120, y + by, 120 + full, y + by + bh, fill=mix(CREAM, GRID, 0.7), rad=16)  # track: shows how far the bar could go
@@ -363,6 +377,20 @@ def rehook_events(sp: dict, dur: float) -> list[dict]:
 
 
 # ---------------------------------------------------------------- stack bar (paycheck split)
+def stack_layout(sp: dict) -> dict:
+    """Final (fully grown) geometry of stack_bar in virtual canvas pixels; shared by the drawing and agents/graph_check.py."""
+    total = float(sp["total"]["value"])
+    x0, x1, y0, y1 = 120, 960, 520, 660
+    parts, x = [], float(x0)
+    for k, part in enumerate(sp["parts"]):
+        v = float(part["value"])
+        w = (x1 - x0) * v / total
+        parts.append({"label": part["label"], "value": v, "color": part.get("color"), "default_color": "accent" if k == 0 else "ink",
+                      "x0": x, "x1": x + w, "legend_y": 770 + k * 150})
+        x += w
+    return {"total": total, "fmt": sp.get("fmt", "${:,.0f}"), "x0": x0, "x1": x1, "y0": y0, "y1": y1, "parts": parts}
+
+
 def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 60, "Bold", floor=TITLE_FLOOR), INK, "Bold")
     fmt = sp.get("fmt", "${:,.0f}")
@@ -371,11 +399,11 @@ def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     c.text(x0, 440, sp["total"]["label"], 46, INK, "Bold", "lm")
     c.text(x1, 440, _fmt(fmt, total), 56, INK, "Black", "rm")
     c.rect(x0, y0, x1, y1, fill=GRID, rad=18)
-    x = x0
-    for k, part in enumerate(sp["parts"]):
+    g = stack_layout(sp)
+    for k, (part, gp) in enumerate(zip(sp["parts"], g["parts"])):
         p = ease((lt - _part_delay(sp, part, k)) / (0.8 * _tempo(sp)))
         v = float(part["value"])
-        w = (x1 - x0) * v / total
+        x, w = gp["x0"], gp["x1"] - gp["x0"]
         colr = _col(part.get("color"), RED if k == 0 else INK)
         if p > 0:
             c.rect(x, y0, x + w * p, y1, fill=colr, rad=18 if k == 0 else 0)
@@ -386,7 +414,6 @@ def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
             c.text(x1, ry, _fmt(fmt, v * p), 64 * min(a, 1.08), colr, "Black", "rm")
             if part.get("share"):
                 c.text(x1, ry + 60, f"{v / total * 100 * p:.0f}% of pay", 36, SOFT, "SemiBold", "rm")
-        x += w
     if sp.get("note") and lt > float(sp.get("note_at", 2.5)) * _tempo(sp):
         _note(c, 1250, sp["note"])
 
