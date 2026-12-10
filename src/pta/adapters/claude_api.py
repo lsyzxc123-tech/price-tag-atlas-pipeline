@@ -1,7 +1,8 @@
 """Claude API adapter (official `anthropic` SDK). Disabled when ANTHROPIC_API_KEY is absent.
 
-Every call is checked against the budget caps before it is sent and its real cost,
-taken from the response usage, is written to the cost ledger afterwards.
+Every call is checked against the budget caps before it is sent. Its worst-case estimate is written to the cost ledger
+as a reservation before the request leaves, and settled to the real cost from the response usage afterwards; a call
+that fails after it may have been sent keeps its reservation counted (uncertain charge, never released by this code).
 """
 from __future__ import annotations
 
@@ -98,6 +99,22 @@ def with_cache(system: str, messages: list[dict]) -> tuple[list[dict], list[dict
     return sys_blocks, messages[:-1] + [{**last, "content": blocks}]
 
 
+def reserve(con: sqlite3.Connection, est: float, *, video_id: str | None, model_id: str, stage: str) -> int:
+    """One ledger row holding the call's worst-case estimate (reserved=1), written before the request leaves."""
+    cur = con.execute("INSERT INTO cost_ledger(provider, video_id, units, usd, reserved, note) VALUES(?,?,?,?,1,?)",
+                      (PROVIDER, video_id, 0.0, est, f"{model_id} PENDING est {stage}"))
+    con.commit()
+    return int(cur.lastrowid)
+
+
+def settle(con: sqlite3.Connection, row: int, usd: float, *, units: float, note: str) -> None:
+    """The reply came back: the reserved row becomes the real cost (reserved=0)."""
+    if usd < 0:
+        raise ValueError("usd must be >= 0")
+    con.execute("UPDATE cost_ledger SET usd=?, units=?, reserved=0, note=? WHERE id=? AND reserved=1", (usd, units, note, row))
+    con.commit()
+
+
 def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_tokens: int = 16000,
              effort: str = "medium", video_id: str | None = None, client=None, model_id: str | None = None,
              stage: str = "script", schema: dict | None = None):
@@ -122,6 +139,10 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
               thinking={"type": "adaptive"}, output_config={"effort": effort})
     if schema:
         kw["output_config"]["format"] = {"type": "json_schema", "schema": schema}
+    # Write-ahead: the worst-case estimate goes into the ledger (reserved=1) before anything is sent. A reply settles that
+    # row to its real cost; a call that fails after it may have been sent (dropped stream, timeout, killed process) leaves
+    # the reservation counted as an uncertain charge, so the caps never see it as $0. If this write fails, nothing is sent.
+    row = reserve(con, est, video_id=video_id, model_id=model_id, stage=stage)
     if model_id in NO_SERVER_FALLBACK:
         ctx = client.messages.stream(**kw)
     else:  # a policy decline is re-run once by the API on its default fallback model instead of stopping the day
@@ -130,9 +151,9 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
         msg = stream.get_final_message()
     served = getattr(msg, "model", None)
     usd = cost(served if served in PRICES else model_id, msg.usage)  # a fallback model bills at its own rate
-    budget.record(con, PROVIDER, usd, units=float(getattr(msg.usage, "output_tokens", 0) or 0), video_id=video_id,
-                  note=f"{served or model_id} in={int(getattr(msg.usage, 'input_tokens', 0) or 0)} "
-                       f"out={int(getattr(msg.usage, 'output_tokens', 0) or 0)} {stage}")  # stage last: notes are matched with LIKE '% <stage>'
+    settle(con, row, usd, units=float(getattr(msg.usage, "output_tokens", 0) or 0),
+           note=f"{served or model_id} in={int(getattr(msg.usage, 'input_tokens', 0) or 0)} "
+                f"out={int(getattr(msg.usage, 'output_tokens', 0) or 0)} {stage}")  # stage last: notes are matched with LIKE '% <stage>'
     if msg.stop_reason == "refusal":
         raise Refused("the model declined this request")
     return msg
