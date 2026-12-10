@@ -143,12 +143,16 @@ def test_problems_are_sent_back_then_accepted(con, cpi, sample_plan, plans_dir):
     assert c.requests[2]["messages"][-2]["role"] == "assistant"
 
 
-def test_rejected_after_two_revisions_records_a_lesson(con, cpi, sample_plan, plans_dir):
+def test_rejected_after_two_revisions_records_a_lesson(con, cpi, sample_plan, plans_dir, monkeypatch):
     bad = new_plan(sample_plan)
     bad["sources"] = [{"dataset": "made_up"}]
     c = FakeClient([json.dumps(bad)] * 3)
+    warned = []
+    monkeypatch.setattr(planner.log, "warning", lambda msg, *a, **k: warned.append(msg))
     with pytest.raises(planner.PlanRejected, match="unavailable dataset"):
         planner.generate(con, client=c, data={"cpi_u": (cpi, META)})
+    attempts = [w for w in warned if w.startswith("plan attempt")]
+    assert len(attempts) == 3 and all("; first: " in w and "unavailable dataset" in w for w in attempts)  # which rule sent it back
     assert len(c.requests) == 3 and list(plans_dir.glob("s002*")) == []
     assert con.execute("SELECT kind FROM lessons").fetchone()[0] == "planner_reject"
 
