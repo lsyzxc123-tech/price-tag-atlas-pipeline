@@ -224,3 +224,10 @@ def test_korean_counters_months_signs_and_ranges():
     assert spoken("150명, 3개월, 7개국, 1번 출구, 2번째", "ko") == "백오십 명, 삼개월, 칠개국, 일번 출구, 두 번째"
     assert spoken("6월, 10월, 12월 월급", "ko") == "유월, 시월, 십이월 월급"
     assert spoken("-3% 하락, 3~5% 상승, 2.5배", "ko") == "마이너스 삼 퍼센트 하락, 삼에서 오 퍼센트 상승, 이 점 오배"
+
+
+def test_korean_hours_ten_thousand_units_and_acronyms():
+    from pta.speak import spoken
+    assert spoken("오후 3시, 1시간 12분", "ko") == "오후 세 시, 한 시간 십이분"
+    assert spoken("1만 원, 2만 원, 쌀 20kg이", "ko") == "만 원, 이만 원, 쌀 이십 킬로그램이"
+    assert spoken("OECD 38개국 중 1위", "ko") == "오이시디 삼십팔개국 중 일위"

@@ -486,6 +486,6 @@ def _draw_semantic(im: Image.Image, cap: str, lt: float, dur: float, inverted: b
                     d.text((x + 3, y + 4), w, font=f, fill=(0, 0, 0) if inverted else SHADOW, anchor="lm")
                 d.text((x, y), w, font=f, fill=fill, anchor="lm")
                 if MODE == "semantic_follow" and k == said_now:
-                    d.rectangle((x, y + SEM_SIZE * sc * 0.5, x + wl, y + SEM_SIZE * sc * 0.5 + 7), fill=RED)
+                    d.rectangle((x, y + SEM_SIZE * sc * 0.5, x + wl, y + SEM_SIZE * sc * 0.5 + 7), fill=ink)  # red stays for numbers
             x += wl + sp
             k += 1

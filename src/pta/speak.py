@@ -57,9 +57,10 @@ _NUM = r"(\d[\d,]*(?:\.\d+)?)"
 
 # Counters read with native Korean numbers (다섯 명, 두 시간, 스무 살) up to 99; from 100 on, Sino-Korean (백 명).
 # "개월", "번지" and the like are Sino-Korean and are kept out by the lookahead.
-_NATIVE_COUNTERS = ("명", "개", "번", "시간", "살", "달", "마리", "잔", "그릇", "끼", "가지", "군데", "곳", "권", "장", "대", "벌", "켤레")
+_NATIVE_COUNTERS = ("명", "개", "번", "시간", "시", "살", "달", "마리", "잔", "그릇", "끼", "가지", "군데", "곳", "권", "장", "대", "벌", "켤레")
 _NATIVE_ONES = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"]
 _NATIVE_TENS = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"]
+_ACRONYMS = {"OECD": "오이시디", "GDP": "지디피", "CPI": "씨피아이", "IMF": "아이엠에프"}  # said letter by letter
 _MONTHS = {6: "유", 10: "시"}  # the two months said differently from their digits
 
 
@@ -78,6 +79,11 @@ def spoken(text: str, code: str) -> str:
             return "마이너스 "
         text = re.sub(r"(?:(?<=\s)|^)[-−](?=\d)", signed, text)
         text = re.sub(_NUM + r"\s*[~∼]\s*(?=\d)", lambda m: num(m) + "에서 ", text)  # 3~5% -> 삼에서 오 퍼센트
+        for k, v in _ACRONYMS.items():
+            text = re.sub(rf"(?<![A-Za-z]){k}(?![A-Za-z])", v, text)
+        text = re.sub(_NUM + r"\s*kg(?![A-Za-z])", lambda m: num(m) + " 킬로그램", text)  # "20kg이": 킬로그램 keeps the particle right
+        text = re.sub(_NUM + r"\s*km(?![A-Za-z])", lambda m: num(m) + " 킬로미터", text)
+        text = re.sub(r"(?<![\d.,])1\s*만", "만", text)  # 1만 원 -> 만 원 (no 일 before 만)
         text = re.sub(_NUM + r"\s*%p", lambda m: num(m) + " 포인트", text)
         text = re.sub(_NUM + r"\s*%", lambda m: num(m) + " 퍼센트", text)
         text = re.sub(_NUM + r"\s*원", lambda m: num(m) + " 원", text)

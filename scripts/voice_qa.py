@@ -52,7 +52,7 @@ from pta.adapters.tts_kokoro import SR  # noqa: E402
 
 # A number with the units and counters written on it ("12%p", "3,000만 원", "22번", "6월"): read out as one phrase, so
 # a counter's native reading (스물두 번) or a month's (유월) is what is looked for.
-NUM = re.compile(r"[-−]?\d[\d,]*(?:\.\d+)?(?:\s*(?:%p|%|억|만|천|원|년|월|배|개월|개국|개|번째|번|시간|살|달|명))*")
+NUM = re.compile(r"[-−]?\d[\d,]*(?:\.\d+)?(?:\s*(?:%p|%|억|만|천|원|년|월|배|개월|개국|개|번째|번|시간|시|살|달|명|가지|잔|마리|가구|분기|분|일|위|인|kg))*")
 UNIT = re.compile(r"(퍼센트|포인트|원)$")
 
 
@@ -87,6 +87,9 @@ def hear(rec, clip: np.ndarray) -> str:
 
 def flat(text: str) -> str:
     """Letters only, digits read out with the narration's own rules, so '8천원' and '팔천 원' compare equal."""
+    # recognisers space numbers oddly ("45. 6", "1, 700", "8,8"): glue digit groups back before reading them out
+    text = re.sub(r"(\d)\.\s+(\d)", r"\1.\2", text)
+    text = re.sub(r"(\d),\s+(\d{3})(?!\d)", r"\1\2", text)
     return re.sub(r"[^가-힣]", "", speak.spoken(text, "ko"))
 
 
@@ -128,6 +131,17 @@ def judge(phrases: list[str], ref: str, flats: dict[str, str], two_families: boo
             v = "TTS_SUSPECT" if not hit and same >= 2 else "ASR_SUSPECT"
         nums.append({"phrase": ph, "verdict": v, "heard_by": hit, "heard_instead": there})
     return nums
+
+
+def gate_ok(nums: list[dict]) -> bool:
+    """Gate rule g1 (12-11, fixed before the gate run): every number is heard by 2 of the 3 zipformer decoders, or by
+    SenseVoice and at least 1 zipformer decoder. A number no family hears, or heard only by SenseVoice (whose Korean
+    number writing is unreliable), blocks the take."""
+    for n in nums:
+        z = sum(k != "sensevoice" for k in n["heard_by"])
+        if not (z >= 2 or ("sensevoice" in n["heard_by"] and z >= 1)):
+            return False
+    return True
 
 
 def rescore(path: Path) -> dict:
@@ -187,6 +201,8 @@ def main() -> None:
     ap.add_argument("--takes", type=int, default=5)
     ap.add_argument("--out", required=True)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--until-pass", type=int, default=0,
+                    help="gate mode: new takes until one passes the gate (rule g1), at most this many per sentence")
     ap.add_argument("--rescore", help="a report.json to judge again with the current rules")
     a = ap.parse_args()
     lang.use("ko")
@@ -218,7 +234,7 @@ def main() -> None:
         ref = flat(said)
         phrases = phrases_of(written)
         takes = []
-        for t in range(a.takes):
+        for t in range(a.until_pass or a.takes):
             x = tts.take(said, 1.0)
             heard = {k: hear(r, x) for k, r in recs.items()}
             flats = {k: flat(v) for k, v in heard.items()}
@@ -227,13 +243,15 @@ def main() -> None:
                 tally["number_checks"] += 1
                 tally[x_["verdict"]] += 1
             best = min(cer(ref, f) for f in flats.values())
-            ok = all(x_["verdict"] == "OK" for x_ in nums) and best <= 0.15
+            ok = (gate_ok(nums) if a.until_pass else all(x_["verdict"] == "OK" for x_ in nums)) and best <= 0.15
             name = f"s{n:02d}-{lid}-take{t}"
             if any(x_["verdict"] != "OK" for x_ in nums):
                 sf.write(out / "flagged" / f"{name}.wav", x, SR, subtype="PCM_16")
             takes.append({"take": t, "secs": round(len(x) / SR, 2), "pass": ok, "cer_best": best, "numbers": nums,
                           "heard": heard, "_x": x})
             tally["takes"] += 1
+            if a.until_pass and ok:
+                break
         good = [t for t in takes if t["pass"]]
         pick = None
         if good:
