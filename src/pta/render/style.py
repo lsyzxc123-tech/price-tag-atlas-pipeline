@@ -108,6 +108,7 @@ def _paper(w: int, h: int) -> Image.Image:
 # Reviewer switch: when on, Canvas.text records any string drawn partly outside its canvas.
 TRACK_OVERFLOW = False
 OVERFLOW: set[str] = set()
+TEXT_BOXES: list[tuple[str, float, float]] = []  # (text, top, bottom) in virtual px, also recorded while tracking
 
 
 class Canvas:
@@ -126,6 +127,7 @@ class Canvas:
             x0, y0, x1, y1 = self.d.textbbox((x * SS, (y - self.oy) * SS), s, font=f, anchor=anchor)
             if x0 < -2 or y0 < -2 or x1 > self.w * SS + 2 or y1 > self.h * SS + 2:
                 OVERFLOW.add(s)
+            TEXT_BOXES.append((s, y0 / SS + self.oy, y1 / SS + self.oy))
 
     def rect(self, x0, y0, x1, y1, fill=None, outline=None, width=0, rad=0):
         if x1 <= x0 or y1 <= y0:

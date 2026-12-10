@@ -344,6 +344,7 @@ def graph_plan_items(out: Path, plan: dict, tl: dict) -> list[dict]:
     from . import graph_check
     load = _dataset_loader()
     items = graph_check.plan_items(plan, tl, load)
+    items.append(caption_clear_item(plan, tl, load))
     mf = out / "render_manifest.json"
     if mf.exists():
         rec = json.loads(mf.read_text()).get("graph_geometry")
@@ -356,6 +357,20 @@ def graph_plan_items(out: Path, plan: dict, tl: dict) -> list[dict]:
                                threshold=0, method="render_manifest.json graph_geometry vs geometry recomputed from plan.json + timeline.json",
                                evidence=[{"t": 0.0, "t_end": round(tl["total"], 2), "recorded_charts": len(rec), "recomputed_charts": len(now)}]))
     return items
+
+
+def caption_clear_item(plan: dict, tl: dict, load) -> dict:
+    """Scene text on the short's caption row (reviewer.caption_clear), shadow: WARN never changes a verdict."""
+    from . import reviewer
+    if plan.get("format") != "short":
+        return _na("caption_clear", "plan", "long-form captions sit in their own text column")
+    try:
+        hits = reviewer.caption_clear(plan, tl, load)
+    except Exception as e:  # noqa: BLE001 - a scene that cannot be drawn here is reported, not passed
+        return _na("caption_clear", "plan", f"could not redraw the frames: {type(e).__name__}")
+    return _item("caption_clear", "plan", "WARN" if hits else "PASS", measured=len(hits), unit="scene texts on the caption row",
+                 threshold=0, method="every line redrawn at 35/70/97% (same moments as layout_overflow), scene text boxes vs caption row",
+                 evidence=hits or [{"t": 0.0, "t_end": round(tl["total"], 2)}])
 
 
 def graph_file_items(plan: dict, tl: dict, video: Path) -> list[dict]:

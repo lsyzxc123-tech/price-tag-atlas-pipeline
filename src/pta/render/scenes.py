@@ -607,7 +607,27 @@ def settle_time(spec: dict, dur: float) -> float | None:
         return _vs_win_at(spec) + 0.3 if spec.get("winner") is not None else None
     if ty == "stack_bar":
         return max(_part_delay(spec, part, k) for k, part in enumerate(spec["parts"])) + 0.8 * _tempo(spec)
+    if ty == "unit_grid":
+        return _grid_settle(spec)
     return None
+
+
+def _grid_settle(sp: dict) -> float | None:
+    """When the unit grid's counter shows its last value. The counter follows the squares that arrive (add) or fade
+    (fade); with neither it never moves, so a counter whose two ends differ would stand on its first value for the
+    whole line (s006, 2026-12-04: the counter read 1 where the scene meant 28). That case returns infinity."""
+    ctr = sp.get("counter")
+    if not ctr or float(ctr["from"]) == float(ctr["to"]):
+        return None
+    k = _tempo(sp)
+    # the counter prints a whole number, so it reads its last value once the eased share passes 1 - 0.5/span
+    need = max(0.0, 1 - 0.5 / abs(float(ctr["to"]) - float(ctr["from"])))
+    x = 1 - (1 - need) ** (1 / 3)  # inverse of style.ease
+    if int(sp.get("add", 0)):
+        return x * GRID_ADD_SECS * k
+    if int(sp.get("fade", 0)):
+        return (float(sp.get("fade_delay", 0)) + x * GRID_FADE_SECS) * k
+    return float("inf")
 
 
 def events(spec: dict, dur: float) -> list[dict]:
