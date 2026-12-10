@@ -309,6 +309,8 @@ def retire_superseded(video_id: str, con: sqlite3.Connection, *, uploader=None, 
     """Delete earlier private uploads of a video once a newer upload of it is on record (owner, 2026-12-01).
     Deleting cannot be undone, so every condition must hold: the upload is ours (on record), it is not the newest
     upload of this video, our record says PRIVATE, and YouTube itself says private with no publish time, on our channel."""
+    if reason := config.destructive_blocked_reason():
+        raise Hold(reason)  # before anything is read or listed: no deletion path starts without the owner switch
     rows = con.execute("SELECT * FROM publications WHERE video_id=? AND platform_video_id IS NOT NULL AND status IN "
                        "('PRIVATE','SCHEDULED','PUBLIC') ORDER BY created_at DESC, rowid DESC", (video_id,)).fetchall()
     out = {"deleted": [], "kept": []}
@@ -338,6 +340,8 @@ def retire_superseded(video_id: str, con: sqlite3.Connection, *, uploader=None, 
             # replaced file would go public next to the new one, so it is deleted like any other replaced private upload.
             if seen.get("publish_at"):
                 out.setdefault("orphan_schedule", []).append(pid)
+            if reason := config.destructive_blocked_reason():  # again at the side effect itself
+                raise Hold(reason)
             uploader.delete_video(pid)
             budget.record(con, "youtube", 0.0, units=youtube.UPDATE_QUOTA_UNITS, video_id=video_id, note="videos.delete quota units")
             con.execute("UPDATE publications SET status='REMOVED' WHERE upload_key=?", (r["upload_key"],))

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from ..core import secrets
+from ..core import config, secrets
 from ..core.log import get_logger
 
 log = get_logger("youtube")
@@ -197,6 +197,8 @@ class YouTube:
 
     def delete_video(self, video_id: str) -> None:
         """videos.delete (50 units). Cannot be undone; the publisher decides what may be deleted."""
+        if reason := config.destructive_blocked_reason():
+            raise RuntimeError(reason)  # the last line before the API: no caller can reach videos.delete without the owner switch
         self._call("DELETE", f"{API}/videos?id={urllib.parse.quote(video_id)}", ok=(200, 204))
 
     def schedule_public(self, video_id: str, publish_at: str) -> dict:

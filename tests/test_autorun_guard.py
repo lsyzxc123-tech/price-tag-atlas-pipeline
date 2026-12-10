@@ -42,13 +42,13 @@ def test_arbitrary_input_is_not_the_owners_approval_to_spend():
 
 
 def test_an_explicit_manual_test_may_spend_only_on_a_test_run():
-    for k in ("topic", "format", "redo"):
+    for k in ("topic", "format"):
         assert d(event="workflow_dispatch", autorun="false", test="yes", **{k: "x"}) == "run", k
     assert d(event="workflow_dispatch", autorun="", test="yes") == "run"
 
 
 @pytest.mark.parametrize("autorun", ["false", ""])
-@pytest.mark.parametrize("act", ["release", "retire", "redescribe", "resume"])
+@pytest.mark.parametrize("act", ["release", "retire", "redo", "redescribe", "resume"])
 def test_test_yes_does_not_stand_in_for_publish_delete_rewrite_or_restart(autorun, act):
     assert d(event="workflow_dispatch", autorun=autorun, test="yes", **{act: "s003"}) == "stop"
     assert d(event="workflow_dispatch", autorun=autorun, **{act: "s003"}) == "stop"
@@ -164,3 +164,54 @@ def test_the_real_external_production_call_is_not_blocked():
                  redo="", resume="", test="", schedule="")
     assert d(event="workflow_dispatch", autorun="true", production="yes", **blank) == "run"
     assert d(event="workflow_dispatch", autorun="false", production="yes", **blank) == "stop"  # and the switch still stops it
+
+
+class RecordingUploader:
+    """Stands in for YouTube: counts deletions, never touches a network."""
+    def __init__(self):
+        self.deleted = []
+
+    def my_channel(self):
+        return {"id": "c1"}
+
+    def find_video(self, pid):
+        return {"privacy": "private", "channel_id": "c1", "publish_at": None}
+
+    def delete_video(self, pid):
+        self.deleted.append(pid)
+
+
+def _two_uploads(con):
+    for key, pid, at in (("k_old", "old1", "2026-11-30 00:00:00"), ("k_new", "new1", "2026-12-01 00:00:00")):
+        con.execute("INSERT INTO publications(upload_key, video_id, platform, status, format, platform_video_id, created_at) "
+                    "VALUES(?,?,?,?,?,?,?)", (key, "v1", "youtube", "PRIVATE", "short", pid, at))
+
+
+def test_redo_without_the_switch_makes_zero_deletion_calls_at_the_side_effect(con, monkeypatch):
+    """redo = render, review, upload, then `pta retire` of the replaced upload. With test=yes and the switch off, nothing may delete:
+    checked where the deletion happens (the publisher and the YouTube adapter), not by input names."""
+    from pta.adapters import youtube
+    monkeypatch.setenv("PTA_REQUIRE_AUTORUN", "true")
+    monkeypatch.delenv("AUTORUN", raising=False)
+    _two_uploads(con)
+    rec = RecordingUploader()
+    with pytest.raises(publisher.Hold, match="owner switch"):
+        publisher.retire_superseded("v1", con, uploader=rec, env="test")
+    assert rec.deleted == []
+    assert con.execute("SELECT COUNT(*) FROM publications WHERE status='REMOVED'").fetchone()[0] == 0
+    # the adapter itself, the last line before videos.delete, refuses too
+    yt = object.__new__(youtube.YouTube)
+    monkeypatch.setattr(youtube.YouTube, "_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the API must not be reached")))
+    with pytest.raises(RuntimeError, match="owner switch"):
+        yt.delete_video("old1")
+    # positive control: with the switch on, the same call deletes
+    monkeypatch.setenv("AUTORUN", "true")
+    assert publisher.retire_superseded("v1", con, uploader=rec, env="test")["deleted"] == ["old1"] and rec.deleted == ["old1"]
+
+
+def test_deletion_is_unchanged_outside_the_workflow(con, monkeypatch):
+    monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
+    monkeypatch.delenv("AUTORUN", raising=False)
+    _two_uploads(con)
+    rec = RecordingUploader()
+    assert publisher.retire_superseded("v1", con, uploader=rec, env="test")["deleted"] == ["old1"]

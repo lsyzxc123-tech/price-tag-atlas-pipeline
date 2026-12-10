@@ -4,7 +4,7 @@ publish, without the owner switch PTA_AUTORUN. No network, no secrets, no cost.
   * An input-less dispatch is never accepted: the automatic call must name itself (production=yes or confirm=yes) and a manual
     test must say test=yes. Arbitrary input is not treated as the owner's approval to spend.
   * Without PTA_AUTORUN=true only a read-only operation (confirm, audit, verdict with exactly "yes"; a valid chapters or metric
-    value) or an explicit manual test (test=yes, with topic, format or redo) may start. Publishing (release), deleting (retire),
+    value) or an explicit manual test (test=yes, with topic or format) may start. Publishing (release), deleting (retire, and redo, which deletes the upload it replaces),
     rewriting a live description (redescribe) and restarting after a stop (resume) need the switch: test=yes does not stand in.
   * A value that is not valid for its operation is refused here, because the workflow would otherwise pass it on to the ordinary
     production path.
@@ -17,8 +17,8 @@ import sys
 PROD_SCHEDULES = ("17 21 * * *", "50 21 * * *")
 YES_OPS = ("CONFIRM", "AUDIT", "VERDICT")  # read-only operations that mean exactly "yes"
 ID_OPS = {"CHAPTERS": re.compile(r"[a-z][0-9]{3}"), "METRIC": re.compile(r"[a-z][0-9]{3} [A-Za-z]+ [0-9]+(\.[0-9]+)?")}
-TEST_MAY_SPEND = ("TOPIC", "FORMAT", "REDO")  # a manual test may spend (private test uploads) with test=yes
-OWNER_ACTS = ("RELEASE", "RETIRE", "REDESCRIBE", "RESUME")  # publish, delete, rewrite a live description, restart after a stop: test=yes never stands in
+TEST_MAY_SPEND = ("TOPIC", "FORMAT")  # a manual test may spend (private test uploads) with test=yes
+OWNER_ACTS = ("RELEASE", "RETIRE", "REDO", "REDESCRIBE", "RESUME")  # publish, delete (redo deletes the replaced upload), rewrite a live description, restart after a stop: test=yes never stands in
 
 
 def decide(env) -> tuple[str, str]:

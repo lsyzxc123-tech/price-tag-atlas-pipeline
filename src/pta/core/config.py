@@ -35,6 +35,16 @@ def _dir(env: str, default: str) -> Path:
 APP_ENV = os.environ.get("APP_ENV", "dev")
 
 
+def destructive_blocked_reason(environ=None) -> str | None:
+    """Why deleting an upload may not happen now, or None. In the daily workflow (PTA_REQUIRE_AUTORUN=true) a deletion needs the
+    owner switch PTA_AUTORUN=true in every environment, whatever input led to it (retire, release, or redo's replace-then-delete).
+    Checked at the deletion itself, where the side effect is, not only at the input names."""
+    environ = os.environ if environ is None else environ
+    if environ.get("PTA_REQUIRE_AUTORUN") != "true":
+        return None
+    return None if environ.get("AUTORUN") == "true" else "deleting an upload needs the owner switch PTA_AUTORUN=true"
+
+
 def prod_blocked_reason(env: str | None = None, environ=None) -> str | None:
     """Why prod may not run now, or None. In the daily workflow (PTA_REQUIRE_AUTORUN=true) prod needs the owner switch
     PTA_AUTORUN=true, whatever put the run into prod (a PTA_ENV value, a schedule, a manual input). Checked again at the paid
