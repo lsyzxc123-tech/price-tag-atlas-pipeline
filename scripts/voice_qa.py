@@ -17,6 +17,20 @@ precision). Rules fixed before looking at the results (12-10):
 - joins: for two sentences in a row, the pitch (semitones) and loudness (dB) of the last 0.3 s voiced against the first
   0.3 s voiced of the next. Reported, not gated (no agreed limit yet).
 Prints one JSON report and writes it to OUT/report.json.
+
+With --sv DIR a recogniser of another family (SenseVoice small: sherpa-onnx release asr-models,
+sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2, sha256
+f6b2a72ebcb1ac7a764d4cfccd886e6bcb2a95c4657c2199d0ba95ed4b9ea71a; measurement only, never shipped) is
+added, and the number verdict becomes (rule v2, fixed 12-11 01:3x KST before the corpus run): a family hears a number
+when SenseVoice hears it, or when 2 of the 3 zipformer decoders do. OK = both families; ASR_SUSPECT = one family
+(the recognisers disagree: a human ear decides); TTS_SUSPECT = neither family. --sentences FILE checks one sentence per
+line (the number corpus) instead of a plan.
+
+Rule v2.1 (12-11, changed AFTER the first corpus run, so stated here): SenseVoice leaves the word for "%" out of its
+output (corpus lines on 30%, 3.5%, -3%, 3~5%: heard "30 나", "3.5 에서"), which made every percent line one-family. It
+now judges the number without its unit word (퍼센트/포인트/원); the zipformer family still judges number and unit. The
+number phrase also takes its counter (22번 -> 스물두 번, 6월 -> 유월), which the first run cut off. --rescore REPORT
+re-judges the recognised texts kept in a report with the current rules, with no new takes.
 """
 from __future__ import annotations
 
@@ -36,7 +50,16 @@ from pta import plan as planmod  # noqa: E402
 from pta.adapters import tts_supertonic  # noqa: E402
 from pta.adapters.tts_kokoro import SR  # noqa: E402
 
-NUM = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:%p|%|원|년)?")
+# A number with the units and counters written on it ("12%p", "3,000만 원", "22번", "6월"): read out as one phrase, so
+# a counter's native reading (스물두 번) or a month's (유월) is what is looked for.
+NUM = re.compile(r"[-−]?\d[\d,]*(?:\.\d+)?(?:\s*(?:%p|%|억|만|천|원|년|월|배|개월|개국|개|번째|번|시간|살|달|명))*")
+UNIT = re.compile(r"(퍼센트|포인트|원)$")
+
+
+def sensevoice(d: Path):
+    import sherpa_onnx
+    return sherpa_onnx.OfflineRecognizer.from_sense_voice(model=str(d / "model.int8.onnx"), tokens=str(d / "tokens.txt"),
+                                                          language="ko", use_itn=True, num_threads=4)
 
 
 def recognisers(d: Path):
@@ -85,6 +108,54 @@ def around(ref: str, hyp: str, phrase: str) -> str:
     return hyp[j0:j1] if j0 is not None else ""
 
 
+def phrases_of(written: str) -> list[str]:
+    return [re.sub(r"[^가-힣]", "", speak.spoken(m.group(0), "ko")) for m in NUM.finditer(written)]
+
+
+def judge(phrases: list[str], ref: str, flats: dict[str, str], two_families: bool) -> list[dict]:
+    nums = []
+    for ph in phrases:
+        hit = [k for k, f in flats.items() if (UNIT.sub("", ph) if k == "sensevoice" else ph) in f]
+        there = {k: around(ref, f, ph) for k, f in flats.items() if k not in hit}
+        if two_families:
+            fam = int(sum(k != "sensevoice" for k in hit) >= 2) + int("sensevoice" in hit)
+            v = "OK" if fam == 2 else "ASR_SUSPECT" if fam == 1 else "TTS_SUSPECT"
+        elif len(hit) >= 2:
+            v = "OK"
+        else:
+            vals = list(there.values())
+            same = max((vals.count(x) for x in set(vals)), default=0)
+            v = "TTS_SUSPECT" if not hit and same >= 2 else "ASR_SUSPECT"
+        nums.append({"phrase": ph, "verdict": v, "heard_by": hit, "heard_instead": there})
+    return nums
+
+
+def rescore(path: Path) -> dict:
+    """Judge the recognised texts kept in a report again with the current rules (no new takes)."""
+    rep = json.loads(path.read_text())
+    tally = {"takes": 0, "number_checks": 0, "OK": 0, "TTS_SUSPECT": 0, "ASR_SUSPECT": 0}
+    by_kind: dict[str, dict[str, int]] = {}
+    lines = []
+    for row in rep["rows"]:
+        written = row.get("written") or row["said"]
+        phrases, ref = phrases_of(written), flat(row["said"])
+        passed = 0
+        for t in row["takes"]:
+            flats = {k: flat(v) for k, v in t["heard"].items()}
+            nums = judge(phrases, ref, flats, "sensevoice" in flats)
+            t["numbers"] = nums
+            t["pass"] = all(x["verdict"] == "OK" for x in nums) and min(cer(ref, f) for f in flats.values()) <= 0.15
+            passed += t["pass"]
+            tally["takes"] += 1
+            for x in nums:
+                tally["number_checks"] += 1
+                tally[x["verdict"]] += 1
+        row["passed"] = f"{passed}/{len(row['takes'])}"
+        lines.append([row["line"], row["passed"], row["said"]])
+    rep["tally"], rep["rule"] = tally, "v2.1 (rescored)"
+    return {"tally": tally, "lines": lines, "report": rep}
+
+
 def f0_rms(x: np.ndarray, head: bool) -> tuple[float | None, float]:
     """Median pitch (Hz, autocorrelation over 40 ms frames) and loudness (dB) of the first/last 0.3 s with voice."""
     fr = int(0.04 * SR)
@@ -108,20 +179,35 @@ def f0_rms(x: np.ndarray, head: bool) -> tuple[float | None, float]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("plan")
+    ap.add_argument("plan", nargs="?")
+    ap.add_argument("--sentences", help="one sentence per line, written as a caption would write it")
+    ap.add_argument("--sv", help="SenseVoice directory: adds a second recogniser family (rule v2)")
     ap.add_argument("--sid", type=int, default=0)
-    ap.add_argument("--asr", required=True)
+    ap.add_argument("--asr")
     ap.add_argument("--takes", type=int, default=5)
     ap.add_argument("--out", required=True)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--rescore", help="a report.json to judge again with the current rules")
     a = ap.parse_args()
     lang.use("ko")
+    if a.rescore:
+        r = rescore(Path(a.rescore))
+        Path(a.out).mkdir(parents=True, exist_ok=True)
+        (Path(a.out) / "report.json").write_text(json.dumps(r["report"], ensure_ascii=False, indent=1))
+        print(json.dumps({"tally": r["tally"], "lines": r["lines"]}, ensure_ascii=False))
+        return
     out = Path(a.out)
     (out / "flagged").mkdir(parents=True, exist_ok=True)
-    plan = planmod.resolve(planmod.load_raw(a.plan))
     tts = tts_supertonic.SupertonicTTS(sid=a.sid, lang="ko")
     recs = recognisers(Path(a.asr))
+    if a.sv:
+        recs["sensevoice"] = sensevoice(Path(a.sv))
     sentences = []
+    if a.sentences:
+        for k, s in enumerate(x.strip() for x in Path(a.sentences).read_text().splitlines()):
+            if s and not s.startswith("#"):
+                sentences.append((f"c{k:02d}", s, speak.spoken(s, "ko")))
+    plan = planmod.resolve(planmod.load_raw(a.plan)) if a.plan else {"script": []}
     for line in plan["script"]:
         raw = [s for s in re.split(r"(?<=[.?!])\s+", line["say"].strip()) if s]
         for s in raw:
@@ -130,25 +216,16 @@ def main() -> None:
     tally = {"takes": 0, "number_checks": 0, "OK": 0, "TTS_SUSPECT": 0, "ASR_SUSPECT": 0}
     for n, (lid, written, said) in enumerate(sentences):
         ref = flat(said)
-        phrases = [re.sub(r"[^가-힣]", "", speak.spoken(m.group(0), "ko")) for m in NUM.finditer(written)]
+        phrases = phrases_of(written)
         takes = []
         for t in range(a.takes):
             x = tts.take(said, 1.0)
             heard = {k: hear(r, x) for k, r in recs.items()}
             flats = {k: flat(v) for k, v in heard.items()}
-            nums = []
-            for ph in phrases:
-                hit = [k for k, f in flats.items() if ph in f]
-                there = {k: around(ref, f, ph) for k, f in flats.items() if k not in hit}
-                if len(hit) >= 2:
-                    v = "OK"
-                else:
-                    vals = list(there.values())
-                    same = max((vals.count(v) for v in set(vals)), default=0)
-                    v = "TTS_SUSPECT" if not hit and same >= 2 else "ASR_SUSPECT"
+            nums = judge(phrases, ref, flats, bool(a.sv))
+            for x_ in nums:
                 tally["number_checks"] += 1
-                tally[v] += 1
-                nums.append({"phrase": ph, "verdict": v, "heard_by": hit, "heard_instead": there})
+                tally[x_["verdict"]] += 1
             best = min(cer(ref, f) for f in flats.values())
             ok = all(x_["verdict"] == "OK" for x_ in nums) and best <= 0.15
             name = f"s{n:02d}-{lid}-take{t}"
@@ -166,7 +243,7 @@ def main() -> None:
                 tts.keep(said, 1.0, pick["_x"])
             chosen[said] = pick["_x"]
             sf.write(out / f"s{n:02d}-{lid}-chosen.wav", pick["_x"], SR, subtype="PCM_16")
-        rows.append({"n": n, "line": lid, "said": said, "numbers": phrases, "passed": f"{len(good)}/{len(takes)}",
+        rows.append({"n": n, "line": lid, "written": written, "said": said, "numbers": phrases, "passed": f"{len(good)}/{len(takes)}",
                      "chosen_take": pick["take"] if pick else None,
                      "takes": [{k: v for k, v in t.items() if k != "_x"} for t in takes]})
         print(f"{n:02d} {lid:6s} pass {len(good)}/{len(takes)}  {said}", file=sys.stderr)
@@ -181,7 +258,7 @@ def main() -> None:
                       "loudness_jump_db": round(r2 - r1, 1)})
     rep = {"plan": a.plan, "voice": f"supertonic-3-int8 sid{a.sid}", "speed": 1.0, "takes_per_sentence": a.takes,
            "tally": tally, "sentences_without_passing_take": [r["said"] for r in rows if r["chosen_take"] is None],
-           "joins": joins, "rows": rows}
+           "rule": "v2 (two families)" if a.sv else "v1 (zipformer x3)", "joins": joins, "rows": rows}
     (out / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1))
     print(json.dumps({k: v for k, v in rep.items() if k != "rows"}, ensure_ascii=False))
 

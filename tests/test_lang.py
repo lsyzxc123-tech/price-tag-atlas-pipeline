@@ -216,3 +216,11 @@ def test_word_timed_captions_are_unchanged_without_a_mode(ko):
     subtitles.use_mode("")
     assert [t for _, _, t in subtitles.chunk_times("한 끼로 보면, 별거 아닌 것 같죠?", 1.9)] == \
         ["한 끼로", "보면,", "별거 아닌", "것 같죠?"]
+
+
+def test_korean_counters_months_signs_and_ranges():
+    from pta.speak import spoken
+    assert spoken("5명이 3개씩, 22번, 20살, 2시간", "ko") == "다섯 명이 세 개씩, 스물두 번, 스무 살, 두 시간"
+    assert spoken("150명, 3개월, 7개국, 1번 출구, 2번째", "ko") == "백오십 명, 삼개월, 칠개국, 일번 출구, 두 번째"
+    assert spoken("6월, 10월, 12월 월급", "ko") == "유월, 시월, 십이월 월급"
+    assert spoken("-3% 하락, 3~5% 상승, 2.5배", "ko") == "마이너스 삼 퍼센트 하락, 삼에서 오 퍼센트 상승, 이 점 오배"
