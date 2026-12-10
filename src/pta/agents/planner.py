@@ -502,7 +502,8 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
             path.write_text(json.dumps(filled, indent=2, ensure_ascii=False) + "\n")
             log.info(f"plan accepted after {attempt} revision(s): {path.name}", extra={"video_id": vid})
             return path
-        log.warning(f"plan attempt {attempt + 1} has {len(found)} problem(s)", extra={"video_id": vid})
+        # the first problem, cut short: enough to count which rule sends plans back (run log is private, never the Actions log)
+        log.warning(f"plan attempt {attempt + 1} has {len(found)} problem(s); first: {str(found[0])[:160]}", extra={"video_id": vid})
         messages += [{"role": "assistant", "content": msg.content},
                      {"role": "user", "content": "The plan was checked and these problems were found. Fix every one. A sentence that "
                       "states something the data points and dataset notes do not establish is removed or replaced by one that "
