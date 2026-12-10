@@ -17,9 +17,14 @@ WF = yaml.safe_load((ROOT / ".github" / "workflows" / "daily.yml").read_text())
 INPUT = {"RELEASE": "release", "RETIRE": "retire", "REDO": "redo", "REDESCRIBE": "redescribe", "RESUME": "resume"}
 
 
-def env_doc(*reviewers, kind="required_reviewers"):
-    return {"name": owner_gate.OWNER_ENV, "protection_rules": [
-        {"type": kind, "reviewers": [{"type": "User", "reviewer": {"login": r}} for r in reviewers]}]}
+MAIN_ONLY = [{"name": "main", "type": "branch"}]
+
+
+def env_doc(*reviewers, kind="required_reviewers", bypass=False, dbp=None):
+    return {"name": owner_gate.OWNER_ENV, "can_admins_bypass": bypass,
+            "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True} if dbp is None else dbp,
+            "protection_rules": [
+                {"type": kind, "reviewers": [{"type": "User", "reviewer": {"login": r}} for r in reviewers]}]}
 
 
 def test_every_owner_act_of_the_guard_goes_through_the_gate():
@@ -62,21 +67,55 @@ def test_a_run_waiting_for_the_owner_does_not_hold_the_shared_state():
 
 
 def test_gate_passes_only_with_the_owner_as_required_reviewer():
-    assert owner_gate.decide(env_doc("own"), "own")[0] is True
-    assert owner_gate.decide(env_doc("someone"), "own")[0] is False
-    assert owner_gate.decide(env_doc(), "own")[0] is False
+    assert owner_gate.decide(env_doc("own"), "own", MAIN_ONLY)[0] is True
+    assert owner_gate.decide(env_doc("someone"), "own", MAIN_ONLY)[0] is False
+    assert owner_gate.decide(env_doc(), "own", MAIN_ONLY)[0] is False
 
 
 @pytest.mark.parametrize("doc", [None, {}, {"protection_rules": []}, {"protection_rules": None}, "text",
                                  env_doc("own", kind="wait_timer"), env_doc("own", kind="branch_policy")])
 def test_an_environment_without_the_rule_stops(doc):
     """GitHub creates a missing environment with no rules: that must not count as approval."""
-    assert owner_gate.decide(doc, "own")[0] is False
+    assert owner_gate.decide(doc, "own", MAIN_ONLY)[0] is False
 
 
 def test_a_team_reviewer_does_not_stand_in_for_the_owner():
     doc = {"protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "Team", "reviewer": {"login": "own"}}]}]}
-    assert owner_gate.decide(doc, "own")[0] is False
+    assert owner_gate.decide(doc, "own", MAIN_ONLY)[0] is False
+
+
+def test_another_reviewer_next_to_the_owner_stops():
+    """Any listed reviewer can approve: a second user means someone else can approve release or retire."""
+    ok, why = owner_gate.decide(env_doc("own", "other"), "own", MAIN_ONLY)
+    assert ok is False and "only" in why
+
+
+def test_a_team_next_to_the_owner_stops():
+    doc = env_doc("own")
+    doc["protection_rules"][0]["reviewers"].append({"type": "Team", "reviewer": {"slug": "ops"}})
+    assert owner_gate.decide(doc, "own", MAIN_ONLY)[0] is False
+
+
+@pytest.mark.parametrize("bypass", [True, None, "false"])
+def test_admin_bypass_or_unknown_stops(bypass):
+    assert owner_gate.decide(env_doc("own", bypass=bypass), "own", MAIN_ONLY)[0] is False
+    doc = env_doc("own"); del doc["can_admins_bypass"]
+    assert owner_gate.decide(doc, "own", MAIN_ONLY)[0] is False
+
+
+@pytest.mark.parametrize("dbp", [None, {}, {"protected_branches": True, "custom_branch_policies": False},
+                                 {"protected_branches": False, "custom_branch_policies": False},
+                                 {"protected_branches": True, "custom_branch_policies": True}])
+def test_environment_open_to_every_branch_stops(dbp):
+    doc = env_doc("own"); doc["deployment_branch_policy"] = dbp
+    assert owner_gate.decide(doc, "own", MAIN_ONLY)[0] is False
+
+
+@pytest.mark.parametrize("policies", [None, [], "x", [{"name": "dev", "type": "branch"}], [{"name": "main*", "type": "branch"}],
+                                      [{"name": "main", "type": "tag"}], MAIN_ONLY + [{"name": "dev", "type": "branch"}],
+                                      ["main"]])
+def test_branch_rule_must_be_exactly_main(policies):
+    assert owner_gate.decide(env_doc("own"), "own", policies)[0] is False
 
 
 def test_a_read_error_stops(monkeypatch, capsys):
@@ -90,3 +129,35 @@ def test_a_read_error_stops(monkeypatch, capsys):
     with pytest.raises(SystemExit) as e:
         runpy.run_path(str(ROOT / "scripts" / "owner_gate.py"), run_name="__main__")
     assert e.value.code == 1
+
+
+def _run_main(monkeypatch, capsys, responses):
+    """Run the script as the job does, with GitHub's two answers (environment, branch policies) served from `responses`."""
+    import io
+    import json
+    import runpy
+    monkeypatch.setenv("REPO", "own/repo")
+    monkeypatch.setenv("OWNER", "own")
+    urls = []
+
+    def fake(req, timeout=0):
+        urls.append(req.full_url)
+        key = "policies" if req.full_url.endswith("/deployment-branch-policies") else "env"
+        if isinstance(responses[key], Exception):
+            raise responses[key]
+        return io.BytesIO(json.dumps(responses[key]).encode())
+    monkeypatch.setattr(owner_gate.urllib.request, "urlopen", lambda r, timeout=0: fake(r, timeout))
+    with pytest.raises(SystemExit) as e:
+        runpy.run_path(str(ROOT / "scripts" / "owner_gate.py"), run_name="__main__")
+    return e.value.code, urls
+
+
+def test_the_job_reads_the_environment_and_its_branch_rules(monkeypatch, capsys):
+    code, urls = _run_main(monkeypatch, capsys, {"env": env_doc("own"), "policies": {"branch_policies": MAIN_ONLY}})
+    assert code == 0 and len(urls) == 2 and urls[1].endswith("/environments/owner-acts/deployment-branch-policies")
+
+
+def test_the_job_stops_when_the_branch_rules_cannot_be_read_or_allow_more(monkeypatch, capsys):
+    assert _run_main(monkeypatch, capsys, {"env": env_doc("own"), "policies": OSError("x")})[0] == 1
+    assert _run_main(monkeypatch, capsys, {"env": env_doc("own"), "policies": {"branch_policies": []}})[0] == 1
+    assert _run_main(monkeypatch, capsys, {"env": env_doc("own", "other"), "policies": {"branch_policies": MAIN_ONLY}})[0] == 1
