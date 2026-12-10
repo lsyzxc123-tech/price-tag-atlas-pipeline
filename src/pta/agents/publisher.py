@@ -129,6 +129,8 @@ def publish_time(now: dt.datetime, policy: dict, slot: str | None) -> dt.datetim
 
 
 def make_uploader(env: str):
+    if reason := config.prod_blocked_reason(env):
+        raise Hold(reason)
     if env == "dev":
         return youtube.FakeUploader()
     return youtube.YouTube(youtube.Credentials.from_env())

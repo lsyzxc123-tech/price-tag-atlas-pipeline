@@ -103,6 +103,8 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
              stage: str = "script", schema: dict | None = None):
     """Send one request and return the final Message. Raises Disabled, BudgetExceeded or Refused.
     `schema`: a JSON schema the reply must follow (structured outputs); the text block is then valid JSON."""
+    if reason := config.prod_blocked_reason():
+        raise Disabled(reason)  # before anything is estimated or paid
     model_id = model_id or model(stage)
     if model_id not in PRICES:
         raise Disabled(f"no price on file for model {model_id}; add it to PRICES before use")

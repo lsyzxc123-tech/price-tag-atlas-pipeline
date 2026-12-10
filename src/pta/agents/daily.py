@@ -131,6 +131,8 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         _save(out)
         return out
 
+    if reason := config.prod_blocked_reason(env):
+        return stop(f"owner switch: {reason}")  # before any call, paid or not
     try:
         uploader = uploader or publisher.make_uploader(env)
         step("metrics", **analyst.collect(con, uploader, now))
