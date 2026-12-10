@@ -40,7 +40,10 @@ pta produce ops.sample/plans/s001-cpi-100-dollars.json
 ## The daily run
 
 `.github/workflows/daily.yml` clones a private operations repository into `ops/`, restores state from its `pta-state`
-branch, runs, and pushes the state back. It needs:
+branch, runs, and pushes the state back. State handling fails closed (`scripts/state.sh`): a remote that cannot be read,
+a missing or damaged state, or a state left by a run that did not finish saving stops the run before any paid call, and
+nothing resets by itself. The owner switches are the repository variables `PTA_STATE_INIT=yes` (create the very first state
+once) and `PTA_STATE_RECONCILE=<run id>` (take over a kept lease after comparing the state); leave both empty otherwise. It needs:
 
 - repository variable `PTA_OPS_REPO` (`owner/name` of the operations repository) and, to switch the production
   schedule on, `PTA_AUTORUN=true`;

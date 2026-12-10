@@ -8,5 +8,6 @@ __pycache__/
 .pytest_cache/
 .venv*/
 .state/
+.state_restore
 .claude/settings.local.json
 ops/

@@ -129,7 +129,10 @@ jobs:
           OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
           OPS_DEPLOY_KEY: ${{ secrets.OPS_DEPLOY_KEY }}
         run: scripts/ops.sh
-      - name: Restore state
+      - name: Restore state # fails closed: no run starts from an empty or damaged state, and a lease marks it until save releases it
+        env:
+          PTA_STATE_INIT: ${{ vars.PTA_STATE_INIT }}
+          PTA_STATE_RECONCILE: ${{ vars.PTA_STATE_RECONCILE }}
         run: scripts/state.sh restore
       - name: Run
         id: run
@@ -220,8 +223,11 @@ jobs:
             [ -f "$f" ] || continue
             d="data/runs/files-$RUN_ID/$(dirname "$f")"; mkdir -p "$d"; cp "$f" "$d/"
           done
-      - name: Save state
+      - name: Save state # always() on purpose; the script refuses without this run's restore record and never overwrites a moved state
         if: always()
+        env:
+          PTA_STATE_INIT: ${{ vars.PTA_STATE_INIT }}
+          PTA_STATE_RECONCILE: ${{ vars.PTA_STATE_RECONCILE }}
         run: scripts/state.sh save
       - name: Tell the owner when the workflow itself failed
         # A stopped video (exit 2) already sent its own line. This covers a crash, a failed install, a missing
