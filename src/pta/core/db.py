@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS packaging_scores(
   video_id TEXT NOT NULL, idx INTEGER NOT NULL, format TEXT NOT NULL, title TEXT NOT NULL, score REAL, parts TEXT, notes TEXT,
   passed INTEGER NOT NULL DEFAULT 0, chosen INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL, rubric TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(video_id, idx));
+CREATE TABLE IF NOT EXISTS metric_reads(
+  video_id TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY(video_id, name, day));
 CREATE TABLE IF NOT EXISTS settings(
   key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
 """

@@ -322,6 +322,17 @@ def build(con: sqlite3.Connection, now: dt.datetime | None = None, cfg: dict | N
     return "\n".join(full), "\n".join(tg)
 
 
+def new_path(folder, now: dt.datetime):
+    """verdict-YYYYMMDD.md, or -2, -3 ... when that day already has one: a written verdict is a record and is never overwritten."""
+    folder.mkdir(parents=True, exist_ok=True)
+    base = f"verdict-{now:%Y%m%d}"
+    path, n = folder / f"{base}.md", 1
+    while path.exists():
+        n += 1
+        path = folder / f"{base}-{n}.md"
+    return path
+
+
 def run(con: sqlite3.Connection, uploader=None, now: dt.datetime | None = None) -> dict:
     """Collect what is due, then build. Returns {report, telegram}."""
     from . import analyst

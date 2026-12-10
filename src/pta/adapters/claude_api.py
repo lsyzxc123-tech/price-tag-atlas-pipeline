@@ -129,7 +129,8 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
     served = getattr(msg, "model", None)
     usd = cost(served if served in PRICES else model_id, msg.usage)  # a fallback model bills at its own rate
     budget.record(con, PROVIDER, usd, units=float(getattr(msg.usage, "output_tokens", 0) or 0), video_id=video_id,
-                  note=f"{served or model_id} {stage}")
+                  note=f"{served or model_id} in={int(getattr(msg.usage, 'input_tokens', 0) or 0)} "
+                       f"out={int(getattr(msg.usage, 'output_tokens', 0) or 0)} {stage}")  # stage last: notes are matched with LIKE '% <stage>'
     if msg.stop_reason == "refusal":
         raise Refused("the model declined this request")
     return msg

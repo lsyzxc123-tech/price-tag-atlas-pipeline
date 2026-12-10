@@ -8,13 +8,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+import time
 
 from .. import rights
 from ..adapters import claude_api, telegram, tts_kokoro
 from ..adapters.datasets import registry, store
 from ..core import budget, config, db
 from ..core.log import get_logger
-from . import analyst, benchmark, failstats, learner, planner, producer, publisher, reviewer, scorecard, tracker
+from . import analyst, benchmark, failstats, health, learner, planner, producer, publisher, reviewer, scorecard, tracker
 
 log = get_logger("daily")
 
@@ -116,6 +117,7 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
     now = now or dt.datetime.now(dt.timezone.utc)
     policy = publisher.load_policy()
     rights.sync(con)
+    t0 = time.monotonic()
     out: dict = {"started": now.isoformat(timespec="seconds"), "env": env, "steps": []}
 
     def step(name: str, **kw) -> None:
@@ -125,6 +127,7 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         out["result"], out["reason"] = "HOLD", reason
         log.warning(f"daily run stopped: {reason}")
         _budget_note(con, out)
+        _clock(out, t0)
         _save(out)
         return out
 
@@ -196,6 +199,13 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
             step("scorecard", **card)
     except Exception as e:  # noqa: BLE001
         step("scorecard", error=f"{type(e).__name__}: {e}"[:200])
+
+    try:  # shadow: missing / stuck / shrinking numbers, failed metrics steps, titles close to a competitor's; never blocks
+        h = health.run(con, now)
+        if h["items"]:
+            step("health", counts=h["counts"], items=h["items"][:10])
+    except Exception as e:  # noqa: BLE001
+        step("health", error=f"{type(e).__name__}: {e}"[:200])
 
     try:  # weekly: which checks turned videos back this week; code only, never blocks the video
         f = failstats.weekly(con, now)
@@ -278,6 +288,7 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         step("studio_titles", titles=studio, platform_video_id=p["platform_video_id"])
     out["result"] = "OK"
     _budget_note(con, out)
+    _clock(out, t0)
     _save(out)
     return out
 
@@ -555,6 +566,10 @@ def _budget_note(con: sqlite3.Connection, out: dict) -> None:
     if w:
         out["budget_warning"] = w
         log.warning(w)
+
+
+def _clock(out: dict, t0: float) -> None:
+    out["run_seconds"] = round(time.monotonic() - t0, 1)  # wall time of this run (production time per video, health.costs)
 
 
 def _save(out: dict) -> None:

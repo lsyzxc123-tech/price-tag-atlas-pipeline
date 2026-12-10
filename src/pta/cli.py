@@ -80,6 +80,25 @@ def cmd_analyze(a) -> int:
     return 0
 
 
+def cmd_health(a) -> int:
+    """Shadow health report: collection problems, title overlap with competitors, cost and time per video. Reads only."""
+    from .agents import health
+    con = db.connect()
+    r = health.run(con)
+    r["costs"] = health.costs(con)
+    if a.json:
+        print(json.dumps(r, indent=1, ensure_ascii=False))
+        return 0
+    print(f"health (shadow): {r['counts'] or 'nothing found'}")
+    for i in r["items"]:
+        print(f"- [{i['kind']}] {i['video_id'] or '-'}: {i['detail']}")
+    for c in r["costs"]:
+        tin = "N/A" if c["in_tokens"] is None else f"{c['in_tokens']}({c['in_known']}/{c['calls']} calls)"
+        secs = "N/A" if c["run_seconds"] is None else f"{c['run_seconds']:.0f}s"
+        print(f"cost {c['video_id']}: ${c['usd']:.4f} · {c['calls']} calls · in {tin} · out {c['out_tokens']} · run {secs}")
+    return 0
+
+
 def cmd_analysis_report(a) -> int:
     from .agents import analysis
     r = analysis.aggregate(Path(a.root) if a.root else config.ARTIFACT_DIR, fmt=a.format)
@@ -341,9 +360,9 @@ def cmd_verdict(a) -> int:
     out = verdict.run(con, None if a.no_collect else publisher.make_uploader(config.APP_ENV))
     print(json.dumps(out["collected"], ensure_ascii=False))
     print(out["report"])
-    path = config.DATA_DIR / "verdicts" / f"verdict-{dt.datetime.now(dt.timezone.utc):%Y%m%d}.md"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = verdict.new_path(config.DATA_DIR / "verdicts", dt.datetime.now(dt.timezone.utc))
     path.write_text(out["report"] + "\n")
+    print(f"written {path.name}")
     if a.send:
         try:
             print(f"telegram: {telegram.send('[Price Tag Atlas · ' + config.APP_ENV + ']\n' + out['telegram'], con)}")
@@ -416,6 +435,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("produce", help="render a plan to video")
     s.add_argument("plan"); s.add_argument("--fake-tts", action="store_true"); s.add_argument("--workers", type=int, default=4)
     s.set_defaults(fn=cmd_produce)
+    s = sub.add_parser("health", help="shadow: missing/stuck/odd metrics, title overlap with competitors, cost per video (reads only)"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_health)
     s = sub.add_parser("analysis-report", help="roll up all analysis.json (shadow evidence, counts only)"); s.add_argument("--root"); s.add_argument("--format"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_analysis_report)
     s = sub.add_parser("analyze", help="write analysis.json (shadow measurements) for the latest render"); s.add_argument("video_id"); s.set_defaults(fn=cmd_analyze)
     s = sub.add_parser("review", help="run Reviewer v1 on the latest render"); s.add_argument("video_id"); s.set_defaults(fn=cmd_review)
