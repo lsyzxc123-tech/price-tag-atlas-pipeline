@@ -172,3 +172,23 @@ def test_the_gate_script_gets_what_it_needs_from_the_job():
     step = next(st for st in WF["jobs"]["owner_gate"]["steps"] if st.get("run") == "python3 scripts/owner_gate.py")
     for key in ("REPO", "OWNER", "GH_READ"):
         assert key in step["env"]
+
+
+
+def test_nothing_of_an_approval_survives_outside_its_attempt():
+    """A new dispatch (the safe re-request after a cancelled pending run) must ask again: the gate job keeps no cache,
+    artifact or variable that a later run could read as 'already approved'."""
+    gate = WF["jobs"]["owner_gate"]
+    uses = [st.get("uses", "") for st in gate["steps"]]
+    assert not any(("cache" in u or "artifact" in u) for u in uses)
+    assert set(gate["outputs"]) == {"attempt"}
+    text = str(gate)
+    assert "gh variable" not in text and "GITHUB_ENV" not in text
+
+
+def test_a_cancelled_or_failed_gate_never_starts_the_run():
+    """If the waiting run is cancelled (GitHub keeps one pending per concurrency group), the result is 'no run', never 'run'."""
+    run_if = WF["jobs"]["run"]["if"]
+    assert "!cancelled()" in run_if
+    assert "needs.owner_gate.result == 'failure'" not in run_if and "always()" not in run_if
+    assert "needs.owner_gate.result == 'cancelled'" not in run_if
