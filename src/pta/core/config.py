@@ -38,7 +38,8 @@ APP_ENV = os.environ.get("APP_ENV", "dev")
 def prod_blocked_reason(env: str | None = None, environ=None) -> str | None:
     """Why prod may not run now, or None. In the daily workflow (PTA_REQUIRE_AUTORUN=true) prod needs the owner switch
     PTA_AUTORUN=true, whatever put the run into prod (a PTA_ENV value, a schedule, a manual input). Checked again at the paid
-    call and at the upload, so one wrong variable cannot spend or publish. Outside the workflow nothing changes."""
+    call and at the upload, so one wrong variable cannot spend or publish. Outside the workflow nothing changes.
+    AUTORUN is the value the job started with; it is not a live kill switch (that is the database switch, publisher.pause)."""
     environ = os.environ if environ is None else environ
     if (env or APP_ENV) != "prod" or environ.get("PTA_REQUIRE_AUTORUN") != "true":
         return None

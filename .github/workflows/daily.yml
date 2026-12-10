@@ -46,7 +46,7 @@ on:
         description: "예약 실행(06:17 KST)이 빠진 날 그날의 정식 제작을 대신 돌리려면 yes. 다른 칸은 비운다. PTA_AUTORUN이 true일 때만 되고, 정지 장치·하루 상한·예산 상한은 예약 실행과 같다"
         required: false
       test:
-        description: "수동 시험임을 밝히려면 yes. 입력 칸이 모두 빈 실행은 자동 호출로 보고 PTA_AUTORUN이 true일 때만 돈다"
+        description: "수동 시험임을 밝히려면 yes. 입력 칸이 모두 빈 실행은 받지 않는다(자동 호출은 production=yes 또는 confirm=yes로 이름을 밝힌다). PTA_AUTORUN이 꺼져 있으면 비용·변경이 드는 입력(주제·형식·redo·release 등)은 test=yes일 때만 돈다"
         required: false
       resume:
         description: "자동 정지를 풀고 실행하려면 yes (원인을 고친 뒤에만)"
@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 90
     env:
       # 정기 제작과, PTA_AUTORUN이 켜진 상태에서 production=yes로 돌린 수동 실행만 prod(검수 통과분을 정책대로 예약 공개). 그 밖의 수동 실행·공개 확인은 test(항상 비공개)
-      APP_ENV: ${{ (vars.PTA_ENV == 'prod' && vars.PTA_AUTORUN != 'true' && 'test') || vars.PTA_ENV || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *' || (inputs.production == 'yes' && vars.PTA_AUTORUN == 'true')) && 'prod' || 'test') }}
+      APP_ENV: ${{ (vars.PTA_ENV == 'prod' && vars.PTA_AUTORUN != 'true' && 'test') || vars.PTA_ENV || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *' || inputs.production == 'yes') && vars.PTA_AUTORUN == 'true' && 'prod' || 'test') }}
       # 비워 두면 코드 기본값: 제목 결정·대본 claude-opus-5-5, 벤치마크 요약 claude-haiku-5-5
       PTA_MODEL_PACKAGING: ${{ vars.PTA_MODEL_PACKAGING }}
       PTA_MODEL_SCRIPT: ${{ vars.PTA_MODEL_SCRIPT }}

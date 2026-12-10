@@ -39,6 +39,8 @@ pta produce ops.sample/plans/s001-cpi-100-dollars.json
 
 ## The daily run
 
+A manual run of `daily.yml` must name itself: `test=yes` for a manual test, or an operation (`confirm`, `audit`, `verdict`, `chapters`, `metric`, or `production=yes`). A run with no input is refused. Without `PTA_AUTORUN=true` only `test=yes` and the read-only operations start; `PTA_AUTORUN` is read once when the job starts and is not a live kill switch (the in-run stop is the database kill switch).
+
 `.github/workflows/daily.yml` clones a private operations repository into `ops/`, restores state from its `pta-state`
 branch, runs, and pushes the state back. State handling fails closed (`scripts/state.sh`): a remote that cannot be read,
 a missing or damaged state, or a state left by a run that did not finish saving stops the run before any paid call, and

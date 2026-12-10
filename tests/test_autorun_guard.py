@@ -25,22 +25,66 @@ def test_production_schedules_need_the_switch():
     assert d(event="schedule", schedule="35 12 * * *", autorun="") == "run"  # publish check only reads
 
 
-def test_an_input_less_dispatch_is_the_automatic_call():
-    assert d(event="workflow_dispatch", autorun="") == "stop"
-    assert d(event="workflow_dispatch", autorun="false", topic="  ") == "stop"
-    assert d(event="workflow_dispatch", autorun="true") == "run"
+@pytest.mark.parametrize("autorun", ["true", "false", ""])
+def test_an_input_less_dispatch_is_never_accepted(autorun):
+    """It cannot be told from the automatic call, so it is not one: a call names itself, whatever the switch says."""
+    assert d(event="workflow_dispatch", autorun=autorun) == "stop"
+    assert d(event="workflow_dispatch", autorun=autorun, topic="  ", test="") == "stop"
 
 
-def test_an_explicit_manual_test_runs_without_the_switch():
+def test_arbitrary_input_is_not_the_owners_approval_to_spend():
+    for k in ("topic", "format", "redo", "release", "redescribe", "retire", "resume"):
+        assert d(event="workflow_dispatch", autorun="false", **{k: "x"}) == "stop", k
+        assert d(event="workflow_dispatch", autorun="", **{k: "x"}) == "stop", k
+        assert d(event="workflow_dispatch", autorun="true", **{k: "x"}) == "run", k
+    assert d(event="workflow_dispatch", autorun="false", test="no") == "stop"  # only test=yes says "manual test"
+
+
+def test_an_explicit_manual_test_and_read_only_operations_run_without_the_switch():
     assert d(event="workflow_dispatch", autorun="", test="yes") == "run"
-    assert d(event="workflow_dispatch", autorun="", confirm="yes") == "run"
-    assert d(event="workflow_dispatch", autorun="", topic="x") == "run"
+    assert d(event="workflow_dispatch", autorun="false", test="yes", topic="x") == "run"
+    for k in ("confirm", "audit", "verdict", "chapters", "metric"):
+        assert d(event="workflow_dispatch", autorun="", **{k: "yes"}) == "run", k
+    assert d(event="workflow_dispatch", autorun="", confirm="yes", topic="x") == "stop"  # a read-only name does not carry a spending input
 
 
 def test_production_yes_and_unknown_triggers_stop_without_the_switch():
     assert d(event="workflow_dispatch", autorun="", production="yes") == "stop"
+    assert d(event="workflow_dispatch", autorun="", production="yes", test="yes") == "stop"
     assert d(event="workflow_dispatch", autorun="true", production="yes") == "run"
     assert d(event="push", autorun="true") == "stop"
+
+
+def eval_app_env(expr, *, autorun, pta_env, event="workflow_dispatch", schedule="", production=""):
+    """Evaluate the workflow's APP_ENV expression the way Actions does (and/or return an operand, '' is false)."""
+    import re
+    vars_ = {"PTA_AUTORUN": autorun, "PTA_ENV": pta_env}
+    py = expr.strip()[3:-2].strip().replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"vars\.(\w+)", r"V['\1']", py)
+    py = py.replace("github.event.schedule", "SCHEDULE").replace("inputs.production", "PRODUCTION")
+    py = re.sub(r"(?<![=!])==", "==", py)
+    return eval(py, {"V": vars_, "SCHEDULE": schedule, "PRODUCTION": production})
+
+
+@pytest.mark.parametrize("pta_env", ["", "prod", "test", "dev"])
+@pytest.mark.parametrize("autorun", ["false", "", "yes"])
+@pytest.mark.parametrize("trigger", [dict(schedule="17 21 * * *"), dict(schedule="50 21 * * *"), dict(production="yes"), dict()])
+def test_without_the_switch_no_variable_or_trigger_reaches_prod(autorun, pta_env, trigger):
+    """The demotion to test must leave the spending/publishing boundaries closed: APP_ENV is never prod unless PTA_AUTORUN is exactly true."""
+    wf = (ROOT / ".github" / "workflows" / "daily.yml").read_text()
+    line = next(x for x in wf.splitlines() if x.strip().startswith("APP_ENV:"))
+    expr = line.split("APP_ENV:", 1)[1].strip()
+    assert eval_app_env(expr, autorun=autorun, pta_env=pta_env, **trigger) != "prod"
+    on = eval_app_env(expr, autorun="true", pta_env=pta_env, **trigger)
+    assert on == "prod" or pta_env in ("test", "dev") or not trigger  # with the switch on, the schedule and production=yes do reach prod
+
+
+def test_a_test_run_never_publishes_publicly_and_the_boundary_is_prod_only():
+    """The demotion lands in `test`: that environment is the one the workflow documents as always private, and the code boundary only
+    concerns prod, so AUTORUN=false never gets a paid prod call or a public upload from a manual test either."""
+    wf = (ROOT / ".github" / "workflows" / "daily.yml").read_text()
+    assert "항상 비공개" in wf and "test 환경 전용" in wf
+    assert config.prod_blocked_reason("test", {"PTA_REQUIRE_AUTORUN": "true"}) is None
 
 
 def test_prod_is_refused_at_the_boundaries_without_the_switch(monkeypatch):
