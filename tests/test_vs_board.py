@@ -58,10 +58,11 @@ def test_rounds_and_score_only_with_two_or_more_directed_comparisons():
     left = _bars(better="higher", round="LEFT AFTER RENT")
     plan = _plan(left, [pay, rent])
     sp = scenes.staged(left, 0, plan)
-    assert [(r["label"], r["winner"]) for r in sp["rounds"]] == [("LEFT AFTER RENT", 0), ("PAY", 1), ("RENT", 0)]
+    assert [(r["label"], r["winner"]) for r in sp["rounds"]] == [("LEFT AFTER RENT", 0)]  # only the round this line plays
     assert scenes.staged(_bars(), 0, _plan(_bars(), [_bars("MEDIAN RETAIL PAY", 1.0, 2.0)]))["rounds"] == []  # no direction given
     again = _plan(left, [pay, rent, left, {**rent, "round": "RENT"}])  # the closing line repeats the opening chart
-    assert len(scenes.staged(left, 0, again)["rounds"]) == 3
+    assert len(scenes.staged(left, 0, again)["rounds"]) == 1
+    assert len(scenes.rounds_of(plan, [b["label"] for b in left["bars"]])) == 3  # all rounds are still found; the opening shows its own
 
 
 def test_title_band_carries_the_question_so_the_board_does_not_repeat_it():
@@ -115,4 +116,4 @@ def test_opening_frame_tags_are_a_record():
 
 
 def test_preset_version_marks_the_change():
-    assert style.PRESET_VERSION == "11"
+    assert style.PRESET_VERSION == "12"
