@@ -503,7 +503,7 @@ def vs_opening(plan: dict | None, spec: dict) -> dict:
     q = None if plan.get("title_bar") else question_of((plan.get("titles") or [""])[0])  # the band already asks it
     return {"type": "vs_board", "title": spec.get("title", ""), "fmt": spec.get("fmt", "{:.0f}"), "sides": sides,
             "better": better_of(spec), "winner": winner(spec), "question": q,
-            "rounds": rounds_of(plan, [b["label"] for b in sides])}
+            "rounds": rounds_of(plan, [b["label"] for b in sides])[:1]}  # only the round this line plays: later rounds are not decided on screen yet
 
 
 def _vs_win_at(sp: dict) -> float:
