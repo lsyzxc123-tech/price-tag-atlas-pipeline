@@ -44,6 +44,9 @@ def tts_for(kind: str):
         return tts_espeak.EspeakTTS()
     if kind == "kokoro":
         return tts_kokoro.KokoroTTS()
+    if kind.startswith("supertonic"):  # supertonic or supertonic:<sid>
+        from pta.adapters import tts_supertonic
+        return tts_supertonic.SupertonicTTS(sid=int(kind.partition(":")[2] or 0), lang=lang.get()["code"])
     return tts_kokoro.FakeTTS()
 
 
@@ -51,7 +54,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("plan")
     ap.add_argument("--lang", default="en")
-    ap.add_argument("--tts", default="fake", choices=("fake", "espeak", "kokoro"))
+    ap.add_argument("--tts", default="fake", help="fake, espeak, kokoro, supertonic or supertonic:<sid>")
+    ap.add_argument("--suffix", default="", help="added to the output folder name")
     ap.add_argument("--out", default="/tmp/lang_proto")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--check-only", action="store_true")
@@ -59,7 +63,7 @@ def main() -> None:
     lang.use(a.lang)
     raw = planmod.load_raw(a.plan)
     plan = planmod.resolve(raw)
-    out = Path(a.out) / plan["video_id"]
+    out = Path(a.out) / (plan["video_id"] + a.suffix)
     out.mkdir(parents=True, exist_ok=True)
     rep: dict = {"video_id": plan["video_id"], "lang": a.lang, "tts": a.tts, "motion": plan.get("motion", "static")}
 
