@@ -86,7 +86,8 @@ def test_each_stage_has_its_model_and_can_be_overridden(con, monkeypatch):
     claude_api.complete(con, "sys", [{"role": "user", "content": "x"}], client=c)
     assert c.requests[1]["model"] == "claude-sonnet-5-5" and claude_api.model("summary") == "claude-haiku-5-5"
     notes = [r["note"] for r in con.execute("SELECT note FROM cost_ledger WHERE provider='anthropic' ORDER BY id")]
-    assert notes == ["claude-haiku-5-5 summary", "claude-sonnet-5-5 script"]
+    assert [n.split()[0] + " " + n.split()[-1] for n in notes] == ["claude-haiku-5-5 summary", "claude-sonnet-5-5 script"]
+    assert all(" in=" in n and " out=" in n for n in notes)  # token counts per call (health.costs)
     assert config.CAP_LLM_MONTH == 50 and config.CAP_PER_MONTH == config.CAP_LLM_MONTH + config.RESERVED_MONTHLY
 
 
