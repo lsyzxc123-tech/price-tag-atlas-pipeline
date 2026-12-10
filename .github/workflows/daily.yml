@@ -133,6 +133,7 @@ jobs:
         env:
           PTA_STATE_INIT: ${{ vars.PTA_STATE_INIT }}
           PTA_STATE_RECONCILE: ${{ vars.PTA_STATE_RECONCILE }}
+          PTA_STATE_RECONCILE_EVIDENCE: ${{ vars.PTA_STATE_RECONCILE_EVIDENCE }}
         run: scripts/state.sh restore
       - name: Run
         id: run
@@ -228,6 +229,7 @@ jobs:
         env:
           PTA_STATE_INIT: ${{ vars.PTA_STATE_INIT }}
           PTA_STATE_RECONCILE: ${{ vars.PTA_STATE_RECONCILE }}
+          PTA_STATE_RECONCILE_EVIDENCE: ${{ vars.PTA_STATE_RECONCILE_EVIDENCE }}
         run: scripts/state.sh save
       - name: Tell the owner when the workflow itself failed
         # A stopped video (exit 2) already sent its own line. This covers a crash, a failed install, a missing
