@@ -260,6 +260,8 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
             reason = f"plan rejected after {planner.MAX_REVISIONS} revisions: {e}"
         except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
             return stop(f"planner: {e}")
+        except Exception as e:  # noqa: BLE001  a call cut in flight (network, API error): a recorded HOLD, not a crash with no run record
+            return stop(f"planner call failed: {type(e).__name__}: {str(e)[:160]}")
         else:
             if attempts <= 2:
                 analyst.mark_topic_slot(path, slot, trend)
