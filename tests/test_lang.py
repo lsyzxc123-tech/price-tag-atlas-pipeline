@@ -162,3 +162,23 @@ def test_screen_check_finds_missing_letters_overlap_and_squeezed_captions(ko):
     found = screencheck.check(plan, _tl(plan), _none)
     assert any("−" in f for f in found["missing_glyph"])
     assert found["caption_squeezed"] and found["off_frame"]
+
+
+def test_korean_numbers_are_said_the_way_people_say_them():
+    from pta.speak import ko_number, spoken
+    assert [ko_number(n) for n in (1, 10, 100, 1000, 10000, 10400, 15000, 228800)] == \
+        ["일", "십", "백", "천", "만", "만 사백", "만 오천", "이십이만 팔천팔백"]
+    assert spoken("8,000원. 6년 전, 30% 올랐고 월급보다 12%p 더.", "ko") == "팔천 원. 육 년 전, 삼십 퍼센트 올랐고 월급보다 십이 포인트 더."
+    assert spoken("2020년보다 52,800원", "ko") == "이천이십 년보다 오만 이천팔백 원"
+    assert spoken("Lunch ran 12 pts ahead", "en") == "Lunch ran 12 points ahead"
+    assert spoken("$10.40, 30%", "en") == "$10.40, 30%"  # the English voice reads these itself
+
+
+def test_word_starts_anchor_on_comma_pauses_and_fill_by_spoken_length():
+    from pta.adapters.tts_supertonic import _word_starts
+    words = "지금 같은 메뉴를 시키면, 만 사백 원이 나와요.".split()
+    starts = _word_starts(words, 3.0, [[1.30, 1.55]])
+    assert starts[0] == 0.0 and starts[4] == pytest.approx(1.55)  # the word after the comma starts as the voice comes back
+    assert all(a < b for a, b in zip(starts, starts[1:])) and starts[3] < 1.30
+    far = _word_starts(words, 3.0, [[2.70, 2.80]])  # a pause nowhere near the comma is not taken for it
+    assert far[4] != pytest.approx(2.80)

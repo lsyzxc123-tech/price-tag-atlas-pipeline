@@ -12,6 +12,7 @@ ledger has no entry for it, so the rights check refuses videos made with it.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -52,7 +53,8 @@ def _has_soxr() -> bool:
 class SupertonicTTS:
     name = "supertonic-3-int8"
 
-    def __init__(self, sid: int = 0, lang: str = "ko", steps: int = 5, model_dir: Path | None = None, threads: int = 4):
+    def __init__(self, sid: int = 0, lang: str = "ko", steps: int = 5, model_dir: Path | None = None, threads: int = 4,
+                 timed: bool = True):
         import sherpa_onnx
         if not shutil.which("ffmpeg"):
             raise RuntimeError("ffmpeg is needed to resample the voice")
@@ -67,7 +69,7 @@ class SupertonicTTS:
             tts_json=str(d / "tts.json"), unicode_indexer=str(d / "unicode_indexer.bin"), voice_style=str(d / "voice.bin"))
         m.num_threads = threads
         self._tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=m))
-        self.sid, self.lang, self.steps = sid, lang, steps
+        self.sid, self.lang, self.steps, self.timed = sid, lang, steps, timed
         self.voice = f"sid{sid}"
         self.cache = config.DATA_DIR / "tts_cache"
         self.cache.mkdir(parents=True, exist_ok=True)
@@ -87,5 +89,64 @@ class SupertonicTTS:
         sf.write(p, _trim(_resample(np.asarray(a.samples, dtype="float64"), a.sample_rate)), SR, subtype="PCM_16")
         return sf.read(p, dtype="float64")[0]
 
-    def synth_timed(self, text: str, speed: float = 1.0) -> tuple[np.ndarray, None]:
-        return self.synth(text, speed), None  # no word times from this export: captions use the estimate
+    def synth_timed(self, text: str, speed: float = 1.0) -> tuple[np.ndarray, list[float]]:
+        """(audio, start second of every word of `text`).
+
+        The model gives no word times, and captions estimated over a whole line drifted off the voice (12-10 review:
+        "sync is off"). So each sentence is synthesised on its own and joined with a fixed breath: every sentence start
+        is then known exactly. Inside a sentence, each comma pause is found in the audio (the silence nearest to where
+        the text says it should be) and anchors the next word; the words between anchors share the time by their
+        spoken length. A caption chunk change that falls at a sentence start or after a comma is therefore on the
+        voice; one inside a phrase is still an estimate, to within part of a word.
+        """
+        if not self.timed:  # the first prototype's way: one take per line, captions estimated (kept to measure against)
+            return self.synth(text, speed), None
+        from ..render.subtitles import pauses
+        sentences = [s for s in re.split(r"(?<=[.?!])\s+", text.strip()) if s]
+        gap = np.zeros(int(SENTENCE_GAP / max(speed, 0.5) * SR))
+        audio, starts, t = [], [], 0.0
+        for k, sent in enumerate(sentences):
+            if k:
+                audio.append(gap)
+                t += len(gap) / SR
+            clip = self.synth(sent, speed)
+            starts += [t + w for w in _word_starts(sent.split(), len(clip) / SR, pauses(clip, SR))]
+            audio.append(clip)
+            t += len(clip) / SR
+        x = np.concatenate(audio)
+        assert len(starts) == len(text.split())
+        return x, [round(s, 3) for s in starts]
+
+
+SENTENCE_GAP = 0.24  # seconds of silence between two sentences of one line (at speed 1)
+
+
+def _weight(word: str) -> float:
+    """Spoken length of a word: Hangul syllables and Latin letters/2, a digit as two syllables."""
+    return max(1.0, len(re.findall(r"[가-힣]", word)) + len(re.findall(r"[A-Za-z]", word)) / 2 + 2 * len(re.findall(r"\d", word)))
+
+
+def _word_starts(words: list[str], dur: float, gaps: list[list[float]]) -> list[float]:
+    """Word starts inside one synthesised sentence: comma pauses anchor, the rest shares time by spoken length."""
+    w = np.array([_weight(x) for x in words])
+    est = np.concatenate([[0.0], np.cumsum(w)[:-1]]) / w.sum() * dur  # first guess, ignoring pauses
+    cuts = [i + 1 for i, x in enumerate(words[:-1]) if x[-1] in ",;:"]
+    anchors = {0: (0.0, None)}  # word index -> (start, end of the part before it)
+    free = list(gaps)
+    for i in cuts:
+        if not free:
+            break
+        g = min(free, key=lambda g: abs((g[0] + g[1]) / 2 - est[i]))
+        if abs((g[0] + g[1]) / 2 - est[i]) > 0.8:
+            continue
+        free = [x for x in free if x[0] > g[0]]
+        anchors[i] = (float(g[1]), float(g[0]))
+    idx = sorted(anchors)
+    out = [0.0] * len(words)
+    for a, b in zip(idx, idx[1:] + [len(words)]):
+        t0 = anchors[a][0]
+        t1 = anchors[b][1] if b < len(words) else dur
+        part = w[a:b]
+        offs = np.concatenate([[0.0], np.cumsum(part)[:-1]]) / part.sum() * max(t1 - t0, 0.05)
+        out[a:b] = list(t0 + offs)
+    return out

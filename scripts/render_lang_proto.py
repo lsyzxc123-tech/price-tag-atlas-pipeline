@@ -17,7 +17,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from pta import lang
+from pta import lang, speak
 from pta import plan as planmod
 from pta.agents import reviewer, screencheck
 from pta.render import audio, compose_ffmpeg, frames, style, subtitles
@@ -38,15 +38,38 @@ def _no_data(name):
     raise KeyError(f"prototype plans use no dataset ({name})")
 
 
+def boundary_errors(cues, voice, plan, tl) -> dict:
+    """How far captions that start after a pause (a new line, a full stop or a comma) start from the voice coming back.
+    The voice's return is measured on the track (end of the silence nearest the caption); mid-phrase changes have no
+    pause to measure against and are not counted."""
+    import numpy as np
+    from pta.adapters.tts_kokoro import SR
+    sil = subtitles.pauses(np.asarray(voice), SR)
+    errs = []
+    for k, (a, b, text) in enumerate(cues):
+        prev = cues[k - 1][2] if k else ""
+        if k and prev[-1:] not in ".?!,;:" and not any(abs(a - s) < 0.02 for s in tl["starts"]):
+            continue
+        near = [g for g in sil if abs(g[1] - a) < 0.8] or ([[a, s] for s in tl["starts"] if abs(s - a) < 0.8])
+        if not near:
+            continue
+        onset = min((g[1] for g in near), key=lambda x: abs(x - a))
+        errs.append(round((a - onset) * 1000))
+    e = np.abs(np.array(errs)) if errs else np.array([0])
+    return {"n": len(errs), "median_abs_ms": int(np.median(e)), "p90_abs_ms": int(np.percentile(e, 90)),
+            "max_abs_ms": int(e.max()), "over_150ms": int((e > 150).sum()), "signed_ms": errs}
+
+
 def tts_for(kind: str):
     from pta.adapters import tts_espeak, tts_kokoro
     if kind == "espeak":
         return tts_espeak.EspeakTTS()
     if kind == "kokoro":
         return tts_kokoro.KokoroTTS()
-    if kind.startswith("supertonic"):  # supertonic or supertonic:<sid>
+    if kind.startswith("supertonic"):  # supertonic:<sid> (timed by sentence) or supertonic-line:<sid> (one take, estimated)
         from pta.adapters import tts_supertonic
-        return tts_supertonic.SupertonicTTS(sid=int(kind.partition(":")[2] or 0), lang=lang.get()["code"])
+        return tts_supertonic.SupertonicTTS(sid=int(kind.partition(":")[2] or 0), lang=lang.get()["code"],
+                                            timed=not kind.startswith("supertonic-line"))
     return tts_kokoro.FakeTTS()
 
 
@@ -56,6 +79,7 @@ def main() -> None:
     ap.add_argument("--lang", default="en")
     ap.add_argument("--tts", default="fake", help="fake, espeak, kokoro, supertonic or supertonic:<sid>")
     ap.add_argument("--suffix", default="", help="added to the output folder name")
+    ap.add_argument("--speed", type=float, default=1.0, help="voice speed for every line, on top of the plan's own")
     ap.add_argument("--out", default="/tmp/lang_proto")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--check-only", action="store_true")
@@ -63,6 +87,8 @@ def main() -> None:
     lang.use(a.lang)
     raw = planmod.load_raw(a.plan)
     plan = planmod.resolve(raw)
+    for line in plan["script"]:  # narration reading rules: digits, %, %p and won are said as words (pta/speak.py)
+        line["say"] = speak.spoken(line["say"], a.lang)
     out = Path(a.out) / (plan["video_id"] + a.suffix)
     out.mkdir(parents=True, exist_ok=True)
     rep: dict = {"video_id": plan["video_id"], "lang": a.lang, "tts": a.tts, "motion": plan.get("motion", "static")}
@@ -70,7 +96,8 @@ def main() -> None:
     t0 = time.time()
     from pta.adapters.tts_kokoro import SR
     tts = tts_for(a.tts)
-    made = [tts.synth_timed(line["say"], float(line.get("speed", 1.0))) for line in plan["script"]]
+    made = [tts.synth_timed(line["say"], float(line.get("speed", 1.0)) * a.speed) for line in plan["script"]]
+    rep["speed"] = a.speed
     clips, words = [c for c, _ in made], [w for _, w in made]
     tl = frames.timeline(plan, [len(c) / SR for c in clips], [subtitles.pauses(c, SR) for c in clips], words)
     tracks = audio.mix(plan, tl, clips)
@@ -92,6 +119,12 @@ def main() -> None:
         "numbers_settled": reviewer.check_settled(plan, tl),
         "screen": screencheck.check(plan, tl, _no_data),
     }
+    srt = subtitles.srt(plan["script"], tl["starts"], tl["durs"], tl["pauses"], tl["words"])
+    cues = reviewer.parse_srt(srt)
+    rep["checks"]["caption_sync"] = reviewer.check_sync(cues, tracks["voice"], audio.SR)
+    rep["checks"]["caption_words"] = reviewer.check_words(plan, tl, cues)
+    rep["sync_ms"] = boundary_errors(cues, tracks["voice"], plan, tl)
+    rep["say"] = [line["say"] for line in plan["script"]]
     rep["check_secs"] = round(time.time() - t1, 2)
     rep["captions"] = [[round(s, 2), round(e, 2), t] for i, line in enumerate(plan["script"])
                        for s, e, t in subtitles.chunk_times(line["cap"], tl["durs"][i], tl["pauses"][i], line.get("say"), tl["words"][i])]
