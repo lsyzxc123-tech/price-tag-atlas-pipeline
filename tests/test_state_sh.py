@@ -222,6 +222,7 @@ def test_state_moved_right_after_the_lease_stops_before_any_call(e):
     hook = e.remote / "hooks" / "post-receive"
     hook.write_text("\n".join([
         "#!/bin/sh",
+        "export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid",
         "while read old new ref; do",
         '  if [ "$ref" = refs/heads/pta-state-open ]; then',
         '    n=$(git commit-tree "$(git rev-parse pta-state^{tree})" -p pta-state -m raced)',
