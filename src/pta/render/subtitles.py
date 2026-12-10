@@ -8,6 +8,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .. import lang
 from . import style
 from .style import CREAM, INK, RED, SHADOW, ease, font, lerp
 
@@ -17,22 +18,35 @@ from .style import CREAM, INK, RED, SHADOW, ease, font, lerp
 # most CAPTION_MAX_WORDS so that, as far as possible, no chunk ends on a word that needs the next one ("a", "the",
 # "of"), no name like "New York" is cut in two, and one-word chunks are rare. Timing still follows the spoken words.
 # A chunk ending on a word that points at the next one reads as cut off. Articles and possessives cost the most.
-WEAK_HARD = {"a", "an", "the", "every", "each", "its", "his", "her", "their", "your", "my", "our", "this", "that"}
-WEAK_SOFT = {"of", "to", "in", "on", "at", "by", "for", "from", "with", "and", "or", "but", "than", "as", "is", "are",
-             "was", "were", "be", "per", "more", "less", "about"}
+# The word lists live in the language bundle (lang.py); these are the English ones, kept for callers and tests.
+WEAK_HARD = set(lang.EN["caption"]["weak_hard"])
+WEAK_SOFT = set(lang.EN["caption"]["weak_soft"])
+
+
+@lru_cache(maxsize=1)
+def _lang_sets() -> tuple:
+    c = lang.get()["caption"]
+    return (set(c["weak_hard"]), set(c["weak_soft"]), tuple(c["weak_suffix_hard"]), tuple(c["weak_suffix_soft"]),
+            c["join_capitalised"], c["max_words"], c["spoken"], re.compile(c["plain"]), lang.get()["money"]["prefix"])
 
 
 def _break_cost(words: list[str], k: int) -> float:
     """Cost of a chunk boundary after words[k-1] (k < len(words))."""
+    hard, soft, sfx_hard, sfx_soft, join_caps = _lang_sets()[:5]
     a, b = words[k - 1], words[k]
-    cost = 3.0 if a.lower() in WEAK_HARD else 1.5 if a.lower() in WEAK_SOFT else 0.0
-    if a[:1].isupper() and b[:1].isupper() and k > 1:  # "New | York": one name (a sentence start is not)
+    al = a.lower().rstrip(".,?!:;")
+    cost = 3.0 if a.lower() in hard else 1.5 if a.lower() in soft else 0.0
+    if not cost and sfx_hard and al.endswith(sfx_hard):
+        cost = 3.0
+    elif not cost and sfx_soft and al.endswith(sfx_soft):
+        cost = 1.5
+    if join_caps and a[:1].isupper() and b[:1].isupper() and k > 1:  # "New | York": one name (a sentence start is not)
         cost += 4.0
     return cost
 
 
 def _split(words: list[str]) -> list[list[str]]:
-    n, m = len(words), style.CAPTION_MAX_WORDS
+    n, m = len(words), _lang_sets()[5]
     best = [0.0] + [float("inf")] * n
     back_at = [0] * (n + 1)
     for e in range(1, n + 1):
@@ -95,7 +109,10 @@ def spoken_len(word: str) -> int:
     """Rough length of a caption word as it is spoken. Captions write numbers as digits and the voice says them as
     words ("17%" is "seventeen percent"), so a digit, "%" and "$" each stand for several letters. Counting "17%" as
     three letters put the breath after it on the wrong chunk (l003, 2026-12-01)."""
-    return len(word) + 1 + 4 * sum(c.isdigit() for c in word) + 7 * ("%" in word) + 7 * ("$" in word)
+    sp, cur = _lang_sets()[6], lang.get()["money"]
+    sign = cur["prefix"] or cur["suffix"]
+    return (sp["char"] * len(word) + 1 + sp["digit"] * sum(c.isdigit() for c in word) + sp["percent"] * ("%" in word)
+            + sp["currency"] * (bool(sign) and sign in word))
 
 
 SNAP = 0.12       # a word that starts this soon after a breath starts with the voice coming back
@@ -103,7 +120,7 @@ MIN_SHOWN = 0.08  # a chunk shorter than this means the word times and the capti
 
 
 def _plain(word: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", word.lower())
+    return _lang_sets()[7].sub("", word.lower())
 
 
 def word_times(cap: str, dur: float, say: str, words: list[float], gaps: list | None = None) -> list[tuple[float, float, str]] | None:
@@ -229,7 +246,8 @@ def _estimate(cap: str, dur: float, gaps: list | None = None) -> list[tuple[floa
 
 
 def is_key(word: str) -> bool:
-    return any(c.isdigit() for c in word) or word.startswith("$")
+    pre = _lang_sets()[8]
+    return any(c.isdigit() for c in word) or (bool(pre) and word.startswith(pre))
 
 
 def draw(im: Image.Image, cap: str, lt: float, dur: float, inverted: bool, *, left: float | None = None,

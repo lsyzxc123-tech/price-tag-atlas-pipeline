@@ -1,0 +1,236 @@
+{
+ "video_id": "proto-lunch-en-static",
+ "format": "short",
+ "topic": "Lunch price vs pay (synthetic example)",
+ "angle": "same content, two languages, static vs dynamic motion (engine prototype)",
+ "conclusion": "Prices that went up stay up; slower inflation only slows the climb.",
+ "region": "US",
+ "titles": [
+  "Lunch up 30%, pay up 18%",
+  "Lunch got pricier than pay in 6 years"
+ ],
+ "description": "Prototype render. Synthetic illustrative values, not statistics.",
+ "hashtags": [],
+ "cta": "",
+ "source_line": "Illustrative synthetic values · not real statistics · engine prototype",
+ "sources": [
+  {
+   "dataset": "synthetic_demo"
+  }
+ ],
+ "disclosure": {
+  "ai_voice": true,
+  "realistic_synthetic_footage": false
+ },
+ "music": {
+  "bpm": 96,
+  "progression": 0,
+  "full_from": 2
+ },
+ "data_points": {
+  "lunch20": {
+   "literal": 8.0,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "lunch26": {
+   "literal": 10.4,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "rise": {
+   "literal": 30,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "pay": {
+   "literal": 18,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "gap": {
+   "literal": 12,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "days": {
+   "literal": 22,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "month": {
+   "literal": 228.8,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "month20": {
+   "literal": 176.0,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "extra": {
+   "literal": 52.8,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "y2020": {
+   "literal": 2020,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "y2026": {
+   "literal": 2026,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "six": {
+   "literal": 6,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  }
+ },
+ "script": [
+  {
+   "id": "hook",
+   "say": "Back in 2020, an ordinary weekday lunch cost about eight dollars.",
+   "cap": "In 2020, a weekday lunch cost $8.00.",
+   "scene": {
+    "type": "big_number",
+    "value": 8.0,
+    "fmt": "${:.2f}",
+    "kicker": "One lunch in 2020",
+    "count": false
+   }
+  },
+  {
+   "id": "now",
+   "say": "Today, the very same lunch costs ten dollars and forty cents.",
+   "cap": "Today the same lunch is $10.40.",
+   "scene": {
+    "type": "bar_compare",
+    "title": "Price of one lunch",
+    "fmt": "${:.2f}",
+    "bars": [
+     {
+      "label": "2020",
+      "value": 8.0,
+      "color": "ink"
+     },
+     {
+      "label": "2026",
+      "value": 10.4,
+      "color": "accent",
+      "delay": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "rise",
+   "say": "That is a thirty percent rise in just six years.",
+   "cap": "That is a 30% rise in six years.",
+   "scene": {
+    "type": "big_number",
+    "value": 30,
+    "fmt": "+{:.0f}%",
+    "sub": "2020 → 2026"
+   }
+  },
+  {
+   "id": "pay",
+   "say": "Over those same six years, the typical paycheck rose only eighteen percent.",
+   "cap": "Over those six years, pay rose only 18%.",
+   "scene": {
+    "type": "bar_compare",
+    "title": "Rise since 2020",
+    "fmt": "{:.0f}%",
+    "bars": [
+     {
+      "label": "Lunch",
+      "value": 30,
+      "color": "accent"
+     },
+     {
+      "label": "Pay",
+      "value": 18,
+      "color": "ink",
+      "delay": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "gap",
+   "say": "So the price of lunch ran twelve whole points ahead of pay.",
+   "cap": "Lunch ran 12 points ahead of pay.",
+   "scene": {
+    "type": "big_number",
+    "value": 12,
+    "fmt": "{:.0f} pts",
+    "kicker": "Lunch minus pay",
+    "sub": "that much pricier"
+   }
+  },
+  {
+   "id": "turn",
+   "say": "But the real problem is not the price of one lunch.",
+   "cap": "But the real problem is not one lunch.",
+   "scene": {
+    "type": "rehook",
+    "lines": [
+     "The real problem",
+     "is elsewhere"
+    ]
+   }
+  },
+  {
+   "id": "month",
+   "say": "Eat it twenty two times a month, and that comes to two hundred twenty eight dollars and eighty cents.",
+   "cap": "22 lunches a month: $228.80.",
+   "scene": {
+    "type": "big_number",
+    "value": 228.8,
+    "fmt": "${:,.2f}",
+    "kicker": "A month of lunches (22)"
+   }
+  },
+  {
+   "id": "extra",
+   "say": "That is fifty two dollars and eighty cents more every single month than in 2020.",
+   "cap": "$52.80 more a month than in 2020.",
+   "scene": {
+    "type": "stack_bar",
+    "title": "A month of lunches: $228.80",
+    "fmt": "${:,.2f}",
+    "total": {
+     "label": "2026 month",
+     "value": 228.8
+    },
+    "parts": [
+     {
+      "label": "2020 price",
+      "value": 176.0,
+      "color": "ink"
+     },
+     {
+      "label": "The rise",
+      "value": 52.8,
+      "color": "accent"
+     }
+    ]
+   }
+  },
+  {
+   "id": "close",
+   "say": "Even in a year when inflation cools, prices that went up do not come back down.",
+   "cap": "Even when inflation cools, prices do not come back down.",
+   "scene": {
+    "type": "text_card",
+    "lines": [
+     "Prices that rose",
+     "do not come down"
+    ]
+   }
+  },
+  {
+   "id": "ask",
+   "say": "So, how much has your own lunch gone up since 2020?",
+   "cap": "How much has your lunch gone up since 2020?",
+   "scene": {
+    "type": "text_card",
+    "lines": [
+     "How much has",
+     "your lunch gone up?"
+    ]
+   }
+  }
+ ]
+}

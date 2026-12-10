@@ -126,6 +126,26 @@ class _Kit:
         return n * env * np.exp(-np.arange(len(n)) / SR * 5) * 1.2
 
 
+class _Fx:
+    """Effects of the dynamic layer, from their own seeded generator (the music kit's sequence stays untouched)."""
+
+    def __init__(self, seed: int):
+        self.rng = np.random.default_rng(1000 + seed)
+
+    def swish(self, sec: float = 0.28) -> np.ndarray:
+        """Air moving past: noise through a band that sweeps up then down, loudest in the middle."""
+        n = int(sec * SR)
+        x = self.rng.standard_normal(n)
+        out, lo = np.zeros(n), 0.0
+        k = np.linspace(0, 1, n)
+        a = 0.04 + 0.5 * np.sin(np.pi * k) ** 1.5  # one-pole low-pass whose cutoff rises and falls
+        for i in range(n):
+            lo += a[i] * (x[i] - lo)
+            out[i] = lo
+        hp = np.diff(out, prepend=0.0)  # keep the hiss, drop the rumble
+        return hp * np.sin(np.pi * k) ** 2 * 0.9
+
+
 def mix(plan: dict, tl: dict, voice_clips: list[np.ndarray], seed: int = 3) -> dict[str, np.ndarray]:
     """Returns {"mix", "voice"} mono float arrays at SR."""
     total, starts = tl["total"], tl["starts"]
@@ -177,9 +197,14 @@ def mix(plan: dict, tl: dict, voice_clips: list[np.ndarray], seed: int = 3) -> d
         t += 4 * beat
         bar += 1
 
+    dynamic = plan.get("motion") == "dynamic"
     for i in range(1, len(types)):  # whoosh into every new kind of scene
-        if types[i] != types[i - 1] and types[i] != "rehook":
+        if types[i] != types[i - 1] and types[i] != "rehook" and not dynamic:
             put(sfx, starts[i] - 0.12, kit.whoosh())
+    if dynamic:  # L2: a swish on every cut, under the wipe (render/frames.py); its own generator, so nothing else moves
+        fx = _Fx(seed)
+        for i in range(1, len(types)):
+            put(sfx, starts[i] - 0.14, fx.swish(0.28), 0.9)
     for e in tl["events"]:
         kind, g = e.get("sfx"), e.get("gain", 1.0)
         if kind == "thump":
@@ -192,6 +217,10 @@ def mix(plan: dict, tl: dict, voice_clips: list[np.ndarray], seed: int = 3) -> d
             cnt = max(3, int(e["secs"] * 11))
             for j in range(cnt):
                 put(sfx, e["at"] + e["secs"] * j / cnt, kit.blip(620 + 520 * j / cnt), g)
+        elif kind == "tick":  # L1 kinetic scenes: one short tick per word or digit
+            put(sfx, e["at"], kit.blip(e.get("f", 800)), g * 1.6)
+        elif kind == "swish":
+            put(sfx, e["at"], _Fx(seed + 1).swish(e.get("secs", 0.3)), g)
         elif kind == "blips":
             cnt = e["n"]
             for j in range(cnt):

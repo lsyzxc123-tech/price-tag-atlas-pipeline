@@ -11,6 +11,7 @@ from typing import Callable
 
 from PIL import Image, ImageDraw
 
+from .. import lang
 from ..calc import pct_change, shift_month
 from .style import (COLORS, SHADOW, CREAM, DKGREEN, GREEN, GRID, INK, MUTED, RED, SOFT, SS, Canvas, back, ease,
                     font, lerp, mix)
@@ -79,8 +80,9 @@ def bill(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         c.ring(cx - w * 0.12, cy, 110 * sc, DKGREEN, 6)
         c.text(cx - w * 0.12, cy, val, 110 * sc, CREAM)
     if x0 + 140 < cut:
-        c.text(x0 + 70, y0 + 60, "$" + val, 40 * sc, CREAM)
-        c.text(x0 + 70, y0 + h - 60, "$" + val, 40 * sc, CREAM)
+        corner = lang.get()["money"]["bill_corner"].format(val)  # "$100" / "₩10000"
+        c.text(x0 + 70, y0 + 60, corner, 40 * sc, CREAM)
+        c.text(x0 + 70, y0 + h - 60, corner, 40 * sc, CREAM)
     if torn:
         fall = ease((lt - at) / 1.1)
         cw = w * bite
@@ -395,12 +397,12 @@ def stack_layout(sp: dict) -> dict:
         parts.append({"label": part["label"], "value": v, "color": part.get("color"), "default_color": "accent" if k == 0 else "ink",
                       "x0": x, "x1": x + w, "legend_y": 770 + k * 150})
         x += w
-    return {"total": total, "fmt": sp.get("fmt", "${:,.0f}"), "x0": x0, "x1": x1, "y0": y0, "y1": y1, "parts": parts}
+    return {"total": total, "fmt": sp.get("fmt", lang.get()["money"]["fmt"]), "x0": x0, "x1": x1, "y0": y0, "y1": y1, "parts": parts}
 
 
 def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 60, "Bold", floor=TITLE_FLOOR), INK, "Bold")
-    fmt = sp.get("fmt", "${:,.0f}")
+    fmt = sp.get("fmt", lang.get()["money"]["fmt"])
     total = float(sp["total"]["value"])
     x0, x1, y0, y1 = 120, 960, 520, 660
     c.text(x0, 440, sp["total"]["label"], 46, INK, "Bold", "lm")
@@ -420,7 +422,7 @@ def stack_bar(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
             c.text(x0 + 66, ry, part["label"], 46, INK, "Bold", "lm")
             c.text(x1, ry, _fmt(fmt, v * p), 64 * min(a, 1.08), colr, "Black", "rm")
             if part.get("share"):
-                c.text(x1, ry + 60, f"{v / total * 100 * p:.0f}% of pay", 36, SOFT, "SemiBold", "rm")
+                c.text(x1, ry + 60, lang.get()["text"]["share_of_pay"].format(v / total * 100 * p), 36, SOFT, "SemiBold", "rm")
     if sp.get("note") and lt > float(sp.get("note_at", 2.5)) * _tempo(sp):
         _note(c, 1250, sp["note"])
 
@@ -538,11 +540,11 @@ def vs_board(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         else:
             c.text(mid, y0 + 240, values[k], num * pop, ink, "Black")
         if won:  # the winner's ribbon drops onto its card
-            tag = "WINS"
+            tag = lang.get()["text"]["wins"]
             c.rect(mid - 110, y1 - 30 - 40 * min(a, 1.1), mid + 110, y1 + 50 - 40 * min(a, 1.1), fill=RED, rad=20)
             c.text(mid, y1 + 10 - 40 * min(a, 1.1), tag, 52, CREAM, "Black")
     c.dot(c.cx, (y0 + y1) / 2, 62, INK)  # VS seal where the two cards meet
-    c.text(c.cx, (y0 + y1) / 2, "VS", 54, CREAM, "Black")
+    c.text(c.cx, (y0 + y1) / 2, lang.get()["text"]["vs"], 54, CREAM, "Black")
     y = y1 + 90
     for r in rounds[:3]:  # round chips: the measure, a dot on the side that came out ahead
         c.text(c.cx, y, r["label"], _fit(r["label"], 36, "SemiBold", max_w=640, floor=22), SOFT, "SemiBold")
@@ -583,14 +585,152 @@ def text_card_events(sp: dict, dur: float) -> list[dict]:
     return [{"t": k * step, "sfx": "thump", "gain": 0.45} for k in range(len(sp["lines"]))]
 
 
+# ---------------------------------------------------------------- kinetic type (dynamic layer L1, opt-in)
+# Words arrive one after another (slide up, settle) and the key phrase gets a marker sweep behind it. Pure drawing on
+# the same paper and type as every other scene, so it works in any language bundle; nothing existing changes.
+KINETIC_STEP = 0.16     # seconds between words
+KINETIC_IN = 0.28       # seconds a word takes to land
+
+
+def kinetic_layout(sp: dict) -> dict:
+    """Rows, type size and where each word sits once every word has landed (virtual px). Shared with the screen check.
+    Rows are balanced (the widest row as narrow as it can be) and never break inside the key phrase when another break
+    fits, so a key phrase is not split over two rows and no row is a lone word."""
+    from itertools import combinations
+    words = sp["text"].split()
+    n = len(words)
+    max_w = 920.0
+    key = set(range(int(sp.get("key_from", -1)), int(sp.get("key_to", -1)) + 1)) if "key_from" in sp else set()
+    size = float(sp.get("size", 104))
+    while True:
+        f = font(size * SS)
+        sp_w = f.getlength(" ") / SS
+        ww = [f.getlength(w) / SS for w in words]
+
+        def width(a: int, b: int) -> float:
+            return sum(ww[a:b]) + sp_w * (b - a - 1)
+
+        best = None
+        for r in range(1, min(int(sp.get("max_rows", 3)), n) + 1):
+            for cuts in combinations(range(1, n), r - 1):
+                edges = (0, *cuts, n)
+                widest = max(width(a, b) for a, b in zip(edges, edges[1:]))
+                if widest > max_w:
+                    continue
+                split_key = sum(1 for c in cuts if c - 1 in key and c in key)
+                lone = sum(1 for a, b in zip(edges, edges[1:]) if b - a == 1 and n > 2)
+                cost = (1,) if r == 1 else (2, split_key, lone, r, widest)
+                if best is None or cost < best[0]:
+                    best = (cost, edges)
+            if best is not None and best[0][0] == 1:
+                break
+        if best is not None or size <= 56:
+            break
+        size -= 4
+    edges = best[1] if best else (0, n)
+    rows = [(list(range(a, b)), width(a, b)) for a, b in zip(edges, edges[1:])]
+    lh = size * 1.28
+    y0 = float(sp.get("y", 820)) - lh * (len(rows) - 1) / 2
+    placed = []
+    for r, (idx, w) in enumerate(rows):
+        x = 540 - w / 2
+        for k in idx:
+            placed.append({"k": k, "word": words[k], "x": x, "w": ww[k], "y": y0 + r * lh, "key": k in key})
+            x += ww[k] + sp_w
+    return {"size": size, "lh": lh, "words": placed, "rows": len(rows)}
+
+
+def kinetic(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
+    g = kinetic_layout(sp)
+    size, step = g["size"], KINETIC_STEP * _tempo(sp)
+    if sp.get("kicker"):
+        c.text(c.cx, g["words"][0]["y"] - g["lh"] - 10, sp["kicker"], _fit(sp["kicker"], 56, "Bold", floor=TITLE_FLOOR), SOFT, "Bold")
+    keys = [w for w in g["words"] if w["key"]]
+    if keys:  # marker sweep behind the key words, once they have all landed
+        at = (max(w["k"] for w in keys) + 1) * step + 0.1
+        p = ease((lt - at) / 0.35)
+        if p > 0:
+            for row_y in sorted({w["y"] for w in keys}):
+                row = [w for w in keys if w["y"] == row_y]
+                x0, x1 = row[0]["x"] - 14, row[-1]["x"] + row[-1]["w"] + 14
+                c.rect(x0, row_y - size * 0.42, x0 + (x1 - x0) * p, row_y + size * 0.48, fill=mix(CREAM, RED, 0.22), rad=10)
+    for w in g["words"]:
+        a = ease((lt - w["k"] * step) / KINETIC_IN)
+        if a <= 0:
+            continue
+        dy = (1 - a) * 46
+        colr = RED if w["key"] else INK
+        c.text(w["x"], w["y"] + dy, w["word"], size * lerp(0.9, 1.0, a), mix(CREAM, colr, a), "Black", "lm")
+
+
+def kinetic_events(sp: dict, dur: float) -> list[dict]:
+    step = KINETIC_STEP * _tempo(sp)
+    n = len(sp["text"].split())
+    ev = [{"t": k * step, "sfx": "tick", "f": 760 + 18 * k, "gain": 0.7} for k in range(n)]
+    if "key_from" in sp:
+        ev.append({"t": (int(sp["key_to"]) + 1) * step + 0.1, "sfx": "swish", "secs": 0.3, "gain": 0.5})
+    return ev
+
+
+# ---------------------------------------------------------------- rolling number (dynamic layer L1, opt-in)
+ROLL_SECS = 1.1   # the last digit lands by then (the opening line: at OPEN_TEMPO of it)
+
+
+def _roll_at(sp: dict, k: int, n: int) -> float:
+    return (0.25 + (ROLL_SECS - 0.25) * (k + 1) / max(n, 1)) * _tempo(sp)
+
+
+def roll_number(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
+    """Each digit spins like a counter wheel and stops in turn, left to right; signs and separators stand still."""
+    final = _fmt(sp.get("fmt", "{:.0f}"), float(sp["value"]))
+    if sp.get("kicker"):
+        c.text(c.cx, 600, sp["kicker"], _fit(sp["kicker"], 66, "Bold", floor=TITLE_FLOOR), INK, "Bold")
+    size = min(260, 260 * 920 / max(font(260 * SS).getlength(final) / SS, 1))
+    f = font(size * SS)
+    x = c.cx - f.getlength(final) / SS / 2
+    digits = [i for i, ch in enumerate(final) if ch.isdigit()]
+    colr = _col(sp.get("color"), RED)
+    for i, ch in enumerate(final):
+        cw = f.getlength(ch) / SS
+        if ch.isdigit():
+            k = digits.index(i)
+            stop = _roll_at(sp, k, len(digits))
+            if lt < stop:  # spinning: the digit scrolls through the wheel, slowing into its value
+                p = ease(lt / stop)
+                pos = int(ch) + 10 * (3 - 3 * p)
+                d0 = int(pos) % 10
+                frac = pos - int(pos)
+                c.text(x + cw / 2, 820 - frac * size * 0.9, str(d0), size, mix(CREAM, colr, 0.55))
+                c.text(x + cw / 2, 820 - frac * size * 0.9 + size * 0.9, str((d0 - 1) % 10), size, mix(CREAM, colr, 0.35))
+            else:
+                bump = lerp(1.12, 1.0, ease((lt - stop) / 0.18))
+                c.text(x + cw / 2, 820, ch, size * bump, colr)
+        else:
+            c.text(x + cw / 2, 820, ch, size, colr)
+        x += cw
+    if sp.get("sub") and lt > _roll_at(sp, len(digits) - 1, len(digits)):
+        a = ease((lt - _roll_at(sp, len(digits) - 1, len(digits))) / 0.3)
+        c.text(c.cx, 1070, sp["sub"], _fit(sp["sub"], 58, "Bold", max_w=900), mix(CREAM, SOFT, a), "Bold")
+
+
+def roll_number_events(sp: dict, dur: float) -> list[dict]:
+    final = _fmt(sp.get("fmt", "{:.0f}"), float(sp["value"]))
+    n = sum(ch.isdigit() for ch in final)
+    ev = [{"t": _roll_at(sp, k, n), "sfx": "tick", "f": 980 + 40 * k, "gain": 0.9} for k in range(n)]
+    ev.append({"t": _roll_at(sp, n - 1, n), "sfx": "chime", "gain": 0.9, "step": 2})
+    return ev
+
+
 SCENES: dict[str, Callable] = {
     "bill": bill, "unit_grid": unit_grid, "bar_compare": bar_compare, "line_chart": line_chart,
     "big_number": big_number, "rehook": rehook, "stack_bar": stack_bar, "text_card": text_card, "vs_board": vs_board,
+    "kinetic": kinetic, "roll_number": roll_number,
 }
 EVENTS: dict[str, Callable] = {
     "bill": bill_events, "unit_grid": unit_grid_events, "bar_compare": bar_compare_events, "line_chart": line_chart_events,
     "big_number": big_number_events, "rehook": rehook_events, "stack_bar": stack_bar_events,
     "text_card": text_card_events, "vs_board": vs_board_events,
+    "kinetic": kinetic_events, "roll_number": roll_number_events,
 }
 INVERTED = {"rehook"}
 
@@ -605,6 +745,10 @@ def settle_time(spec: dict, dur: float) -> float | None:
         return _count_secs(spec, dur) if spec.get("count", True) else None
     if ty == "vs_board":  # the winner's mark is the one thing that arrives late; it must hold like a number
         return _vs_win_at(spec) + 0.3 if spec.get("winner") is not None else None
+    if ty == "roll_number":
+        final = _fmt(spec.get("fmt", "{:.0f}"), float(spec["value"]))
+        n = sum(ch.isdigit() for ch in final)
+        return _roll_at(spec, n - 1, n) + 0.18
     if ty == "stack_bar":
         return max(_part_delay(spec, part, k) for k, part in enumerate(spec["parts"])) + 0.8 * _tempo(spec)
     return None

@@ -8,6 +8,7 @@ from typing import Callable
 
 from PIL import Image, ImageDraw
 
+from .. import lang
 from . import scenes, style, subtitles
 from .style import FPS, MUTED, SS, Canvas, font
 
@@ -113,14 +114,14 @@ def _render_long(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     x = style.LONG_MARGIN
     if not inverted:
         d.line([(style.LONG_STAGE_X, 0), (style.LONG_STAGE_X, im.height)], fill=rule, width=2)
-    d.text((x, 92), "PRICE TAG ATLAS", font=font(24, "Bold"), fill=soft, anchor="lm")
+    d.text((x, 92), lang.get()["text"]["brand"], font=font(24, "Bold"), fill=soft, anchor="lm")
     chs = chapters(plan)
     k = max((j for j, (first, _) in enumerate(chs) if first <= i), default=None)
     if k is not None:
         first, title = chs[k]
         a = style.ease((t - tl["starts"][first]) / 0.35)  # slide in when the chapter starts
         dx = (1 - a) * -40
-        d.text((x + dx, 190), f"PART {k + 1} OF {len(chs)}", font=font(28, "Bold"), fill=style.mix(im.getpixel((5, 5)), style.RED, a), anchor="lm")
+        d.text((x + dx, 190), lang.get()["text"]["part"].format(k=k + 1, n=len(chs)), font=font(28, "Bold"), fill=style.mix(im.getpixel((5, 5)), style.RED, a), anchor="lm")
         f = font(68, "Black")
         for r, row in enumerate(_wrap(title, f, style.LONG_TEXT_W)):
             d.text((x + dx, 270 + r * 76), row, font=f, fill=style.mix(im.getpixel((5, 5)), fg, a), anchor="lm")
@@ -199,6 +200,31 @@ def _title_bar(im: Image.Image, plan: dict, inverted: bool) -> Image.Image:
     return out
 
 
+# Dynamic layer L2 (opt-in, plan["motion"] == "dynamic"): every cut is covered by a slanted ink band with a red edge
+# that sweeps across the frame, WIPE seconds either side of the cut; the sound mix puts a swish on it. Plans without
+# "motion" are drawn exactly as before.
+WIPE, WIPE_SLANT = 0.14, 260
+
+
+def wipe_phase(tl: dict, t: float) -> float | None:
+    """0..1 position of the band at time t (0.5: covering the frame at the cut), or None away from a cut."""
+    for s in tl["starts"][1:]:
+        if s - WIPE <= t < s + WIPE:
+            return (t - (s - WIPE)) / (2 * WIPE)
+    return None
+
+
+def _wipe(im: Image.Image, p: float) -> None:
+    w, h = im.size
+    span = w + 2 * WIPE_SLANT
+    left = (2 * p - 1) * span - WIPE_SLANT
+    right = left + span
+    d = ImageDraw.Draw(im)
+    d.polygon([(left + WIPE_SLANT, 0), (right + WIPE_SLANT, 0), (right, h), (left, h)], fill=style.INK)
+    edge = 26
+    d.polygon([(right + WIPE_SLANT, 0), (right + WIPE_SLANT + edge, 0), (right + edge, h), (right, h)], fill=style.RED)
+
+
 def render_frame(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     if plan["format"] == "long":
         return _render_long(plan, tl, n, load)
@@ -222,4 +248,8 @@ def render_frame(plan: dict, tl: dict, n: int, load: Callable) -> Image.Image:
     for k, (part, size) in enumerate(source_rows(plan["source_line"], w - 80, 26)):
         ImageDraw.Draw(im).text((w / 2, style.SOURCE_Y + 32 * k), part, font=font(size, "Medium"),
                                 fill=(150, 150, 150) if inverted else MUTED, anchor="mm")
+    if plan.get("motion") == "dynamic":
+        p = wipe_phase(tl, t)
+        if p is not None:
+            _wipe(im, p)
     return _title_bar(im, plan, inverted) if plan.get("title_bar") else im

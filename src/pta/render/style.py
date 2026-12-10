@@ -48,7 +48,7 @@ COLORS = {"ink": INK, "accent": RED, "green": GREEN, "muted": MUTED, "cream": CR
 CAPTION_Y = 1340  # close under the chart: one glance covers the number and the words
 CAPTION_SIZE = 100
 CAPTION_MAX_W = 940
-CAPTION_MAX_WORDS = 3
+CAPTION_MAX_WORDS = 3   # English values; the active bundle's are lang.get()["caption"]
 CAPTION_MAX_CHARS = 32
 SOURCE_Y = 1580  # inside the 15% mobile safe zone (288..1632)
 SAFE_TOP, SAFE_BOTTOM = 288, 1632
@@ -59,12 +59,13 @@ TITLE_BAR_H = 360
 TITLE_CROP_TOP = 200
 TITLE_ROWS_Y = (238, 310)
 TITLE_SIZE, TITLE_SIZE_FLOOR, TITLE_MAX_W = 62, 44, 960
-FONT_ASSET_IDS = ["font:inter-display"]
+FONT_ASSET_IDS = ["font:inter-display"]  # English; the active bundle's list is lang.get()["font_asset_ids"]
 
 
 @lru_cache(maxsize=256)
 def font(size: int, weight: str = "Black") -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(config.FONT_DIR / f"InterDisplay-{weight}.otf"), max(int(size), 1))
+    from .. import lang  # the active language bundle names the font files (English: Inter Display)
+    return ImageFont.truetype(str(config.FONT_DIR / lang.get()["fonts"][weight]), max(int(size), 1))
 
 
 def ease(x: float) -> float:
@@ -108,6 +109,8 @@ def _paper(w: int, h: int) -> Image.Image:
 # Reviewer switch: when on, Canvas.text records any string drawn partly outside its canvas.
 TRACK_OVERFLOW = False
 OVERFLOW: set[str] = set()
+# Screen check switch (agents/screencheck.py): when a list, Canvas.text appends (text, size, weight, bbox in virtual px).
+TRACK_BOXES: list | None = None
 
 
 class Canvas:
@@ -126,6 +129,9 @@ class Canvas:
             x0, y0, x1, y1 = self.d.textbbox((x * SS, (y - self.oy) * SS), s, font=f, anchor=anchor)
             if x0 < -2 or y0 < -2 or x1 > self.w * SS + 2 or y1 > self.h * SS + 2:
                 OVERFLOW.add(s)
+        if TRACK_BOXES is not None and s and size >= 8:
+            x0, y0, x1, y1 = self.d.textbbox((x * SS, (y - self.oy) * SS), s, font=f, anchor=anchor)
+            TRACK_BOXES.append((s, size, weight, (x0 / SS, y0 / SS + self.oy, x1 / SS, y1 / SS + self.oy)))
 
     def rect(self, x0, y0, x1, y1, fill=None, outline=None, width=0, rad=0):
         if x1 <= x0 or y1 <= y0:
