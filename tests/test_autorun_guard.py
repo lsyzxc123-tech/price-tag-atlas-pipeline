@@ -156,3 +156,11 @@ def test_workflow_is_wired_to_the_guard():
     on = wf.get(True, wf.get("on"))  # YAML reads the bare key `on` as true
     assert "test" in on["workflow_dispatch"]["inputs"]
     assert job["env"]["APP_ENV"].startswith("${{ (vars.PTA_ENV == 'prod' && vars.PTA_AUTORUN != 'true' && 'test')")
+
+
+def test_the_real_external_production_call_is_not_blocked():
+    """The external schedule sends production=yes alone (seen on the 06:17 run page 12-10; every other input empty, AUTORUN true)."""
+    blank = dict(topic="", format="", redescribe="", release="", retire="", chapters="", confirm="", verdict="", audit="", metric="",
+                 redo="", resume="", test="", schedule="")
+    assert d(event="workflow_dispatch", autorun="true", production="yes", **blank) == "run"
+    assert d(event="workflow_dispatch", autorun="false", production="yes", **blank) == "stop"  # and the switch still stops it
