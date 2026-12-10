@@ -95,9 +95,22 @@ def parse_oews_api(raw: bytes) -> tuple[Series, str]:
 _NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
+def _describe_payload(raw: bytes) -> str:
+    """Short, safe description of a non-xlsx reply (size, kind, page title) so a failed run says why."""
+    head = raw[:2048].lstrip().lower()
+    if head.startswith((b"<!doctype html", b"<html")):
+        m = re.search(rb"<title[^>]*>(.{0,80}?)</title>", raw[:4096], re.I | re.S)
+        title = re.sub(r"[^\w .,:;()/-]", "?", m.group(1).decode("utf-8", "replace").strip()) if m else "no title"
+        return f"{len(raw)} bytes of HTML ({title})"
+    return f"{len(raw)} bytes, starts with {raw[:4].hex() or 'nothing'}"
+
+
 def read_xlsx_rows(raw: bytes) -> list[list[str]]:
     """First worksheet of an .xlsx as rows of strings (standard library only)."""
-    z = zipfile.ZipFile(io.BytesIO(raw))
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise ValueError(f"download is not an xlsx/zip: {_describe_payload(raw)}") from None
     shared = []
     if "xl/sharedStrings.xml" in z.namelist():
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", _NS):

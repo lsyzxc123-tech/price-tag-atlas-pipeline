@@ -94,6 +94,14 @@ def test_hud_rent50_parser_prefers_principal_city_area():
         registry.parse_hud_rent50(_xlsx([["a", "b"], [1, 2]]))
 
 
+def test_hud_rent50_non_xlsx_reply_says_what_it_was():
+    page = b"<!DOCTYPE html><html><head><title>Access Denied</title></head><body>blocked</body></html>"
+    with pytest.raises(ValueError, match=r"not an xlsx/zip: \d+ bytes of HTML \(Access Denied\)"):
+        registry.parse_hud_rent50(page)
+    with pytest.raises(ValueError, match="not an xlsx/zip: 0 bytes"):
+        registry.parse_hud_rent50(b"")
+
+
 def test_cross_section_fetch_posts_body_and_records_period(env, con):
     seen = {}
 
