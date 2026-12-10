@@ -223,6 +223,8 @@ jobs:
             pta produce "$plan" && pta review "$REDO" && pta package "$REDO" && pta publish "$REDO" || exit 2
             pta retire "$REDO"  # 새 버전이 올라갔으니 이전 비공개 업로드를 지운다(비공개·우리 기록에 있는 것만)
           else
+            # an operation input with a value no branch above accepted must not turn into an ordinary production run
+            [ -z "$CONFIRM$VERDICT$AUDIT" ] || { echo "confirm, verdict and audit accept only yes"; exit 2; }
             args=()
             [ -n "$TOPIC" ] && args+=(--topic "$TOPIC")
             [ -n "$FORMAT" ] && args+=(--format "$FORMAT")

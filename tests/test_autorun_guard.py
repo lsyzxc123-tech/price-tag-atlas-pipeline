@@ -38,14 +38,44 @@ def test_arbitrary_input_is_not_the_owners_approval_to_spend():
         assert d(event="workflow_dispatch", autorun="", **{k: "x"}) == "stop", k
         assert d(event="workflow_dispatch", autorun="true", **{k: "x"}) == "run", k
     assert d(event="workflow_dispatch", autorun="false", test="no") == "stop"  # only test=yes says "manual test"
+    assert d(event="workflow_dispatch", autorun="true", production="maybe") == "stop"
 
 
-def test_an_explicit_manual_test_and_read_only_operations_run_without_the_switch():
+def test_an_explicit_manual_test_may_spend_only_on_a_test_run():
+    for k in ("topic", "format", "redo"):
+        assert d(event="workflow_dispatch", autorun="false", test="yes", **{k: "x"}) == "run", k
     assert d(event="workflow_dispatch", autorun="", test="yes") == "run"
-    assert d(event="workflow_dispatch", autorun="false", test="yes", topic="x") == "run"
-    for k in ("confirm", "audit", "verdict", "chapters", "metric"):
+
+
+@pytest.mark.parametrize("autorun", ["false", ""])
+@pytest.mark.parametrize("act", ["release", "retire", "redescribe", "resume"])
+def test_test_yes_does_not_stand_in_for_publish_delete_rewrite_or_restart(autorun, act):
+    assert d(event="workflow_dispatch", autorun=autorun, test="yes", **{act: "s003"}) == "stop"
+    assert d(event="workflow_dispatch", autorun=autorun, **{act: "s003"}) == "stop"
+    assert d(event="workflow_dispatch", autorun="true", **{act: "s003"}) == "run"
+
+
+def test_read_only_operations_run_without_the_switch_only_with_a_valid_value():
+    for k in ("confirm", "audit", "verdict"):
         assert d(event="workflow_dispatch", autorun="", **{k: "yes"}) == "run", k
+    assert d(event="workflow_dispatch", autorun="", chapters="l005") == "run"
+    assert d(event="workflow_dispatch", autorun="", metric="l005 impressionsCtr 4.2") == "run"
     assert d(event="workflow_dispatch", autorun="", confirm="yes", topic="x") == "stop"  # a read-only name does not carry a spending input
+    assert d(event="workflow_dispatch", autorun="", confirm="yes", test="yes") == "stop"
+
+
+@pytest.mark.parametrize("autorun", ["true", "false", ""])
+@pytest.mark.parametrize("k,bad", [("confirm", "no"), ("confirm", "YES "), ("audit", "true"), ("verdict", "1"), ("chapters", "x"),
+                                   ("metric", "l005 impressionsCtr"), ("metric", "$(id)")])
+def test_an_invalid_read_only_value_never_falls_through_to_the_ordinary_production_path(autorun, k, bad):
+    assert d(event="workflow_dispatch", autorun=autorun, **{k: bad}) == "stop"
+
+
+def test_the_workflow_also_refuses_an_unrecognised_operation_value():
+    """Second line: the Run step's last branch (ordinary production) refuses a confirm, verdict or audit value that is not yes."""
+    text = (ROOT / ".github" / "workflows" / "daily.yml").read_text()
+    last = text.split("          else\n            # an operation input with a value no branch above accepted", 1)[1].split("pta run-daily", 1)[0]
+    assert '[ -z "$CONFIRM$VERDICT$AUDIT" ] ||' in last and "exit 2" in last
 
 
 def test_production_yes_and_unknown_triggers_stop_without_the_switch():
