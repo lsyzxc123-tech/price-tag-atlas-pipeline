@@ -112,7 +112,7 @@ def test_environment_open_to_every_branch_stops(dbp):
 
 
 @pytest.mark.parametrize("policies", [None, [], "x", [{"name": "dev", "type": "branch"}], [{"name": "main*", "type": "branch"}],
-                                      [{"name": "main", "type": "tag"}], MAIN_ONLY + [{"name": "dev", "type": "branch"}],
+                                      [{"name": "main", "type": "tag"}], [{"name": "main"}], MAIN_ONLY + [{"name": "dev", "type": "branch"}],
                                       ["main"]])
 def test_branch_rule_must_be_exactly_main(policies):
     assert owner_gate.decide(env_doc("own"), "own", policies)[0] is False
@@ -161,3 +161,14 @@ def test_the_job_stops_when_the_branch_rules_cannot_be_read_or_allow_more(monkey
     assert _run_main(monkeypatch, capsys, {"env": env_doc("own"), "policies": OSError("x")})[0] == 1
     assert _run_main(monkeypatch, capsys, {"env": env_doc("own"), "policies": {"branch_policies": []}})[0] == 1
     assert _run_main(monkeypatch, capsys, {"env": env_doc("own", "other"), "policies": {"branch_policies": MAIN_ONLY}})[0] == 1
+
+
+@pytest.mark.parametrize("owner", ["", None])
+def test_an_unknown_owner_stops(owner):
+    assert owner_gate.decide(env_doc(""), owner, MAIN_ONLY)[0] is False
+
+
+def test_the_gate_script_gets_what_it_needs_from_the_job():
+    step = next(st for st in WF["jobs"]["owner_gate"]["steps"] if st.get("run") == "python3 scripts/owner_gate.py")
+    for key in ("REPO", "OWNER", "GH_READ"):
+        assert key in step["env"]

@@ -25,6 +25,8 @@ def decide(env_doc, owner, policies=None):
     admins must not bypass the rule, and the environment must be limited to the branch name main."""
     if not isinstance(env_doc, dict):
         return False, "environment unreadable"
+    if not isinstance(owner, str) or not owner:
+        return False, "owner login unknown"
     if env_doc.get("can_admins_bypass") is not False:
         return False, "administrators can bypass the environment rules (or the setting is unreadable)"
     reviewers = None
@@ -47,7 +49,7 @@ def decide(env_doc, owner, policies=None):
     if not isinstance(policies, list) or len(policies) != 1:
         return False, "the environment must allow exactly one deployment branch rule"
     only = policies[0]
-    if not isinstance(only, dict) or only.get("name") != "main" or only.get("type", "branch") != "branch":
+    if not isinstance(only, dict) or only.get("name") != "main" or only.get("type") != "branch":
         return False, "the only deployment branch rule must be the branch main"
     return True, "owner is the only required reviewer, no admin bypass, main only"
 
