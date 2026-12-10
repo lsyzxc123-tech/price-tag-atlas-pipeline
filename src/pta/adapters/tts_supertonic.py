@@ -74,19 +74,30 @@ class SupertonicTTS:
         self.cache = config.DATA_DIR / "tts_cache"
         self.cache.mkdir(parents=True, exist_ok=True)
 
-    def synth(self, text: str, speed: float = 1.0) -> np.ndarray:
-        """The model starts from random noise, so two calls give slightly different audio. The first take of every
-        (voice, settings, text) is kept in the cache and reused, so a re-render is identical (as with Kokoro)."""
+    def take(self, text: str, speed: float = 1.0) -> np.ndarray:
+        """One fresh take, not cached (the model starts from random noise: every take differs a little)."""
         import sherpa_onnx
-        import soundfile as sf
-        key = sha256_bytes(f"{self.name}|{self.voice}|{self.lang}|{self.steps}|{speed:.3f}|{text}".encode())
-        p = self.cache / f"{key}.wav"
-        if p.exists():
-            return sf.read(p, dtype="float64")[0]
         g = sherpa_onnx.GenerationConfig()
         g.sid, g.speed, g.num_steps, g.extra = self.sid, float(speed), self.steps, {"lang": self.lang}
         a = self._tts.generate(text, g)
-        sf.write(p, _trim(_resample(np.asarray(a.samples, dtype="float64"), a.sample_rate)), SR, subtype="PCM_16")
+        return _trim(_resample(np.asarray(a.samples, dtype="float64"), a.sample_rate))
+
+    def cache_path(self, text: str, speed: float = 1.0) -> Path:
+        key = sha256_bytes(f"{self.name}|{self.voice}|{self.lang}|{self.steps}|{speed:.3f}|{text}".encode())
+        return self.cache / f"{key}.wav"
+
+    def keep(self, text: str, speed: float, x: np.ndarray) -> None:
+        """Make `x` the take used from now on for this text (a checked retake replaces a bad one)."""
+        import soundfile as sf
+        sf.write(self.cache_path(text, speed), x, SR, subtype="PCM_16")
+
+    def synth(self, text: str, speed: float = 1.0) -> np.ndarray:
+        """The first take of every (voice, settings, text) is kept in the cache and reused, so a re-render is
+        identical (as with Kokoro)."""
+        import soundfile as sf
+        p = self.cache_path(text, speed)
+        if not p.exists():
+            self.keep(text, speed, self.take(text, speed))
         return sf.read(p, dtype="float64")[0]
 
     def synth_timed(self, text: str, speed: float = 1.0) -> tuple[np.ndarray, list[float]]:

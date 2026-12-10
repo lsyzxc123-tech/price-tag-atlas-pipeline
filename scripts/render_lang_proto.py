@@ -15,6 +15,7 @@ import os
 import time
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 
 from pta import lang, speak
@@ -60,6 +61,35 @@ def boundary_errors(cues, voice, plan, tl) -> dict:
             "max_abs_ms": int(e.max()), "over_150ms": int((e > 150).sum()), "signed_ms": errs}
 
 
+def caption_metrics(plan, tl) -> dict:
+    """Reading load of the captions (owner review 12-10): letters per second, time on screen, changes per minute, and
+    how early a key number shows before the voice says it."""
+    shown, early = [], []
+    for i, line in enumerate(plan["script"]):
+        args = (line["cap"], tl["durs"][i], tl["pauses"][i], line.get("say"), tl["words"][i])
+        ws = subtitles.caption_word_starts(line["cap"], tl["durs"][i], line.get("say"), tl["words"][i], tl["pauses"][i])
+        k = 0
+        cw = line["cap"].split()
+        for s, e, text in subtitles.chunk_times(*args):
+            n = len(text.split())
+            # the last caption of a line stays through the gap to the next line
+            end = e if e < tl["durs"][i] - 1e-6 else (tl["starts"][i + 1] - tl["starts"][i] if i + 1 < len(tl["starts"]) else e)
+            shown.append((end - s, len(text.replace(" ", ""))))
+            for j in range(k, k + n):
+                if subtitles.is_key(cw[j]) and not subtitles.MODE:  # meaning-unit modes draw a number only once said
+                    lead = ws[j] - s
+                    if lead > 0.05:
+                        early.append([line["id"], cw[j], round(lead, 2)])
+            k += n
+    d = np.array([x for x, _ in shown])
+    c = np.array([y for _, y in shown])
+    return {"captions": len(shown), "mean_s": round(float(d.mean()), 2), "min_s": round(float(d.min()), 2),
+            "under_1s": int((d < 1.0).sum()), "in_1_5_to_3s": int(((d >= 1.5) & (d <= 3.0)).sum()),
+            "changes_per_min": round(len(shown) / tl["total"] * 60, 1),
+            "letters_per_s_mean": round(float((c / d).mean()), 1), "letters_per_s_max": round(float((c / d).max()), 1),
+            "numbers_shown_before_said": early}
+
+
 def tts_for(kind: str):
     from pta.adapters import tts_espeak, tts_kokoro
     if kind == "espeak":
@@ -83,15 +113,18 @@ def main() -> None:
     ap.add_argument("--out", default="/tmp/lang_proto")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--check-only", action="store_true")
+    ap.add_argument("--captions", default="", help="'' (word-timed chunks), semantic or semantic_follow")
     a = ap.parse_args()
     lang.use(a.lang)
+    subtitles.use_mode(a.captions)
     raw = planmod.load_raw(a.plan)
     plan = planmod.resolve(raw)
     for line in plan["script"]:  # narration reading rules: digits, %, %p and won are said as words (pta/speak.py)
         line["say"] = speak.spoken(line["say"], a.lang)
     out = Path(a.out) / (plan["video_id"] + a.suffix)
     out.mkdir(parents=True, exist_ok=True)
-    rep: dict = {"video_id": plan["video_id"], "lang": a.lang, "tts": a.tts, "motion": plan.get("motion", "static")}
+    rep: dict = {"video_id": plan["video_id"], "lang": a.lang, "tts": a.tts, "motion": plan.get("motion", "static"),
+                 "caption_mode": a.captions or "word-timed"}
 
     t0 = time.time()
     from pta.adapters.tts_kokoro import SR
@@ -109,7 +142,8 @@ def main() -> None:
     (wlo, whi), (slo, shi) = reviewer.length_limits(plan)
     length = lang.script_length([line["say"] for line in plan["script"]])
     max_chars = lang.get()["caption"]["max_chars"]
-    long_caps = [c for line in plan["script"] for _, _, c in subtitles.chunk_times(line["cap"], 1.0) if len(c) > max_chars]
+    long_caps = [c for line in plan["script"] for _, _, c in subtitles.chunk_times(line["cap"], 1.0)
+                 if (subtitles.rows(c.split()) is None if subtitles.MODE else len(c) > max_chars)]
     rep["checks"] = {
         "length": {"value": length, "unit": lang.get()["review"]["unit"], "band": [wlo, whi], "ok": wlo <= length <= whi},
         "container": {"value": tl["total"], "band": [slo, shi], "ok": slo <= tl["total"] <= shi},
@@ -124,6 +158,7 @@ def main() -> None:
     rep["checks"]["caption_sync"] = reviewer.check_sync(cues, tracks["voice"], audio.SR)
     rep["checks"]["caption_words"] = reviewer.check_words(plan, tl, cues)
     rep["sync_ms"] = boundary_errors(cues, tracks["voice"], plan, tl)
+    rep["caption_metrics"] = caption_metrics(plan, tl)
     rep["say"] = [line["say"] for line in plan["script"]]
     rep["check_secs"] = round(time.time() - t1, 2)
     rep["captions"] = [[round(s, 2), round(e, 2), t] for i, line in enumerate(plan["script"])

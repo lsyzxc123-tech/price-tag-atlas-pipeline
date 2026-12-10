@@ -51,7 +51,20 @@ def heard(rec, clip: np.ndarray) -> list[tuple[str, float]]:
         for ch in tok.replace("▁", ""):
             if HANGUL.match(ch.lower()):
                 out.append((ch, float(t) - 0.2))
-    return out
+    # The recogniser writes numbers as digits ("22만", "8800원"); read each run of digits out with the narration's
+    # rules so it matches the spoken words, every letter at the time of the run's first digit.
+    fixed, k = [], 0
+    while k < len(out):
+        if out[k][0].isdigit():
+            j = k
+            while j < len(out) and out[j][0].isdigit():
+                j += 1
+            fixed += [(c, out[k][1]) for c in speak.spoken("".join(c for c, _ in out[k:j]), "ko").replace(" ", "")]
+            k = j
+        else:
+            fixed.append(out[k])
+            k += 1
+    return fixed
 
 
 def true_word_starts(say: str, chars: list[tuple[str, float]]) -> list[float | None]:
@@ -70,8 +83,11 @@ def true_word_starts(say: str, chars: list[tuple[str, float]]) -> list[float | N
     return [first.get(k) for k in range(len(words))]
 
 
-def chunk_word(cap: str, say: str) -> list[int | None]:
+def chunk_word(cap: str, say: str, dur: float = 10.0, words=None, gaps=None) -> list[int | None]:
     """For each caption chunk, the index of the spoken word it starts on (same matching as subtitles.word_times)."""
+    if subtitles.MODE:  # meaning units: the unit's first caption word, matched as the renderer matches it
+        m = subtitles.caption_to_spoken(cap, say)
+        return [m[a] for _, _, a, _, _ in subtitles._semantic(cap, float(dur), tuple(tuple(g) for g in gaps) if gaps else None, say, tuple(words) if words else None)]
     ch = subtitles.chunks(cap)
     shown = [w for c in ch for w in c]
     spoken = say.split()
@@ -100,8 +116,10 @@ def main() -> None:
     ap.add_argument("--asr", required=True)
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--lang", default="ko")
+    ap.add_argument("--captions", default="", help="caption mode, as in render_lang_proto.py")
     a = ap.parse_args()
     lang.use(a.lang)
+    subtitles.use_mode(a.captions)
     plan = planmod.resolve(planmod.load_raw(a.plan))
     for line in plan["script"]:
         line["say"] = speak.spoken(line["say"], a.lang)
@@ -113,7 +131,7 @@ def main() -> None:
     for i, line in enumerate(plan["script"]):
         truth = true_word_starts(line["say"], heard(rec, clips[i]))
         times = subtitles.chunk_times(line["cap"], tl["durs"][i], tl["pauses"][i], line["say"], tl["words"][i])
-        for (s, _, text), j in zip(times, chunk_word(line["cap"], line["say"])):
+        for (s, _, text), j in zip(times, chunk_word(line["cap"], line["say"], tl["durs"][i], tl["words"][i], tl["pauses"][i])):
             if j is None or truth[j] is None:
                 missed += 1
                 continue

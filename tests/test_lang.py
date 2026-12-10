@@ -182,3 +182,37 @@ def test_word_starts_anchor_on_comma_pauses_and_fill_by_spoken_length():
     assert all(a < b for a, b in zip(starts, starts[1:])) and starts[3] < 1.30
     far = _word_starts(words, 3.0, [[2.70, 2.80]])  # a pause nowhere near the comma is not taken for it
     assert far[4] != pytest.approx(2.80)
+
+
+@pytest.fixture
+def semantic(ko):
+    from pta.render import subtitles
+    subtitles.use_mode("semantic")
+    yield subtitles
+    subtitles.use_mode("")
+
+
+def test_meaning_unit_captions_hold_long_enough_and_fit_two_rows(semantic):
+    sub = semantic
+    say = "근데 한 달에 스물두 번 먹으면, 이십이만 팔천팔백 원이에요."
+    cap = "한 달 22번이면, 228,800원."
+    words = [0.0, 0.3, 0.5, 0.8, 1.1, 1.3, 1.6, 2.1, 2.6, 3.0]
+    times = sub.chunk_times(cap, 4.3, None, say, words)
+    assert [t for _, _, t in times] == ["한 달 22번이면,", "228,800원."]  # the number and its unit stay together
+    assert all(e - s >= 1.0 for s, e, _ in times)
+    long = "물가 오름세가 꺾여도, 오른 가격은 잘 안 내려와요."
+    for _, _, t in sub.chunk_times(long, 4.1):
+        lay = sub.rows(t.split())
+        assert lay and len(lay) <= 2 and all(sum(len(w) for w in r) <= sub.SEM_ROW_CHARS for r in lay)
+
+
+def test_meaning_unit_captions_merge_short_phrases(semantic):
+    times = semantic.chunk_times("한 끼로 보면, 별거 아닌 것 같죠?", 1.9)
+    assert len(times) == 1  # 1.9 s: two phrases under 1 s each read as one caption
+
+
+def test_word_timed_captions_are_unchanged_without_a_mode(ko):
+    from pta.render import subtitles
+    subtitles.use_mode("")
+    assert [t for _, _, t in subtitles.chunk_times("한 끼로 보면, 별거 아닌 것 같죠?", 1.9)] == \
+        ["한 끼로", "보면,", "별거 아닌", "것 같죠?"]

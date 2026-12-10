@@ -170,11 +170,14 @@ def chunk_times(cap: str, dur: float, gaps: list | None = None, say: str | None 
                 words: list | None = None) -> list[tuple[float, float, str]]:
     """(start, end, text) per chunk, relative to the line start. With the measured word starts of the line
     (`say` and `words`) each chunk is put on its own words; without them the times are estimated, see `_estimate`."""
-    return list(_times(cap, float(dur), tuple(tuple(g) for g in gaps) if gaps else None, say, tuple(words) if words else None))
+    return list(_times(cap, float(dur), tuple(tuple(g) for g in gaps) if gaps else None, say, tuple(words) if words else None,
+                       MODE))
 
 
 @lru_cache(maxsize=512)  # the renderer asks again for every frame of a line
-def _times(cap: str, dur: float, gaps: tuple | None, say: str | None, words: tuple | None) -> tuple:
+def _times(cap: str, dur: float, gaps: tuple | None, say: str | None, words: tuple | None, mode: str = "") -> tuple:
+    if mode:
+        return tuple((s, e, " ".join(cw[a:b])) for s, e, a, b, cw in _semantic(cap, dur, gaps, say, words))
     if say and words:
         t = word_times(cap, dur, say, list(words), [list(g) for g in gaps or ()])
         if t is not None:
@@ -254,6 +257,8 @@ def draw(im: Image.Image, cap: str, lt: float, dur: float, inverted: bool, *, le
          y: float | None = None, size: float | None = None, max_w: float | None = None, gaps: list | None = None,
          say: str | None = None, words: list | None = None) -> None:
     """Centred by default (shorts). Pass `left` for a left-aligned caption (long-form text column)."""
+    if MODE and left is None:
+        return _draw_semantic(im, cap, lt, dur, inverted, gaps, say, words)
     size, max_w = size or style.CAPTION_SIZE, max_w or style.CAPTION_MAX_W
     times = chunk_times(cap, dur, gaps, say, words)
     j = next((k for k, (s, e, _) in enumerate(times) if lt < e), len(times) - 1)
@@ -292,3 +297,195 @@ def word_timed(lines: list[dict], durs: list[float], gaps: list | None, words: l
     """How many lines have their captions on measured word starts (the rest are estimated)."""
     return sum(1 for k, (line, d) in enumerate(zip(lines, durs))
                if words and words[k] and word_times(line["cap"], d, line.get("say", ""), words[k], gaps[k] if gaps else None) is not None)
+
+
+# ---- Meaning-unit captions (prototype, 12-10; opt-in, nothing changes unless a mode is set) ---------------------------
+# Owner review 12-10: captions timed word by word changed too fast to read. These group the caption into meaning units
+# (phrases between punctuation, merged or split), up to 2 rows of SEM_ROW_CHARS letters, aiming at 1.5-3 s on screen
+# and never under SEM_MIN_S when the line allows it. A number never shows before the voice says it.
+#   "semantic":        the unit is shown whole; key numbers pop in when they are said.
+#   "semantic_follow": the unit is held; words still to come are dimmed and the word being said is underlined, so the
+#                      emphasis moves while the text stays put. Key numbers pop in when they are said.
+MODE = ""
+SEM_ROW_CHARS = 15   # letters per row (spaces not counted); owner band 12-18
+SEM_ROWS = 2
+SEM_SIZE = 72        # 15 Hangul + 2 spaces fit the caption width at this size
+SEM_MIN_S, SEM_LO_S, SEM_HI_S = 1.0, 1.5, 3.0
+SEM_ROW_GAP = 1.18   # row pitch, in font sizes
+
+
+def use_mode(mode: str) -> None:
+    global MODE
+    MODE = mode or ""
+    _times.cache_clear()
+    _semantic.cache_clear()
+
+
+def _letters(ws: list[str]) -> int:
+    return sum(len(w) for w in ws)
+
+
+def rows(ws: list[str]) -> list[list[str]] | None:
+    """The unit laid out in 1 or 2 rows of at most SEM_ROW_CHARS letters (None if it does not fit). Two rows break
+    where the halves are most even and no particle or unit is left hanging."""
+    if _letters(ws) <= SEM_ROW_CHARS:
+        return [ws]
+    best = None
+    for k in range(1, len(ws)):
+        a, b = ws[:k], ws[k:]
+        if _letters(a) > SEM_ROW_CHARS or _letters(b) > SEM_ROW_CHARS:
+            continue
+        c = abs(_letters(a) - _letters(b)) + 4 * _break_cost(ws, k) - (3 if ws[k - 1][-1] in ",.?!" else 0)
+        if best is None or c < best[0]:
+            best = (c, [a, b])
+    return best[1] if best else None
+
+
+def caption_to_spoken(cap: str, say: str) -> list[int]:
+    """Index of the spoken word each caption word starts on. Captions write digits where the voice says words
+    ("228,800원" / "이십이만 팔천팔백 원"), so each caption word is first read out with the narration's own rules."""
+    from .. import speak
+    code = lang.get()["code"]
+    toks, owner = [], []
+    for i, w in enumerate(cap.split()):
+        for x in speak.spoken(w, code).split():
+            toks.append(_plain(x))
+            owner.append(i)
+    spoken = say.split()
+    sp = [_plain(w) for w in spoken]
+    ops = difflib.SequenceMatcher(None, toks, sp, autojunk=False).get_opcodes()
+    at = [None] * len(toks)
+    for tag, i1, i2, j1, j2 in ops:
+        for i in range(i1, i2):
+            if tag == "equal":
+                at[i] = j1 + (i - i1)
+            elif j2 == j1:  # shown, never said: the next spoken word
+                at[i] = min(j1, len(spoken) - 1)
+            else:
+                part = sum(spoken_len(w) for w in toks[i1:i]) / max(sum(spoken_len(w) for w in toks[i1:i2]), 1)
+                at[i] = min(j1 + int(round(part * (j2 - j1))), j2 - 1)
+    out = []
+    for i in range(len(cap.split())):
+        out.append(next(at[k] for k in range(len(toks)) if owner[k] == i))
+    return [max(out[:k + 1]) for k in range(len(out))]  # never backwards
+
+
+def caption_word_starts(cap: str, dur: float, say: str | None, words: list | None, gaps: list | None) -> list[float]:
+    """Start second of every caption word: from the measured spoken words when they match, else by spoken length."""
+    shown = cap.split()
+    if say and words and len(words) == len(say.split()):
+        out = []
+        for j in caption_to_spoken(cap, say):
+            t = float(words[j])
+            for a, b in gaps or []:
+                if a <= t <= b + SNAP:  # a word cannot start in a silence: it starts as the voice comes back
+                    t = float(b)
+            out.append(t)
+        return [max(out[:k + 1]) for k in range(len(out))]
+    w = np.array([spoken_len(x) + 1 for x in shown], float)
+    return list(np.concatenate([[0.0], np.cumsum(w)[:-1]]) / w.sum() * dur)
+
+
+def _units(ws: list[str]) -> list[list[str]]:
+    """Phrases between punctuation; a phrase too long for two rows is split where a break costs least."""
+    out, cur = [], []
+    for w in ws:
+        cur.append(w)
+        if w[-1] in ".?!,:;":
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    fin = []
+    for u in out:
+        while rows(u) is None:
+            k = min(range(1, len(u)), key=lambda k: (_letters(u[:k]) > 2 * SEM_ROW_CHARS, _break_cost(u, k),
+                                                    abs(_letters(u[:k]) - _letters(u[k:]))))
+            fin.append(u[:k])
+            u = u[k:]
+        fin.append(u)
+    return fin
+
+
+@lru_cache(maxsize=512)
+def _semantic(cap: str, dur: float, gaps: tuple | None, say: str | None, words: tuple | None) -> tuple:
+    """((start, end, first word, end word, caption words), ...) per meaning unit, relative to the line start."""
+    cw = cap.split()
+    t = caption_word_starts(cap, dur, say, list(words) if words else None, [list(g) for g in gaps or ()])
+    units = _units(cw)
+    idx = [0]
+    for u in units:
+        idx.append(idx[-1] + len(u))
+    n = len(units)
+
+    def at(k: int) -> float:
+        return 0.0 if k == 0 else (t[idx[k]] if k < n else dur)
+
+    def cost(a: int, b: int) -> float:  # units a..b-1 as one caption
+        ws = cw[idx[a]:idx[b]]
+        if rows(ws) is None:
+            return float("inf")
+        d = at(b) - at(a)
+        c = 1.0  # every change costs: fewer changes read easier
+        if d < SEM_MIN_S:
+            c += 20 * (SEM_MIN_S - d) + 4
+        elif d < SEM_LO_S:
+            c += 2 * (SEM_LO_S - d)
+        elif d > SEM_HI_S:
+            c += 3 * (d - SEM_HI_S)
+        return c
+    best = [0.0] + [float("inf")] * n
+    back = [0] * (n + 1)
+    for e in range(1, n + 1):
+        for s in range(e):
+            c = best[s] + cost(s, e)
+            if c < best[e]:
+                best[e], back[e] = c, s
+    cuts, e = [], n
+    while e:
+        cuts.append((back[e], e))
+        e = back[e]
+    return tuple((at(a), at(b), idx[a], idx[b], tuple(cw)) for a, b in cuts[::-1])
+
+
+def _draw_semantic(im: Image.Image, cap: str, lt: float, dur: float, inverted: bool, gaps, say, words) -> None:
+    g = tuple(tuple(x) for x in gaps) if gaps else None
+    units = _semantic(cap, float(dur), g, say, tuple(words) if words else None)
+    s0, _, a, b, cw = next((u for u in units if lt < u[1]), units[-1])
+    starts = caption_word_starts(cap, float(dur), say, list(words) if words else None, [list(x) for x in gaps or ()])
+    ws = list(cw[a:b])
+    f = font(SEM_SIZE)
+    sp = f.getlength(" ")
+    lay = rows(ws) or [ws]
+    widest = max(sum(f.getlength(w) for w in r) + sp * (len(r) - 1) for r in lay)
+    scale = min(1.0, style.CAPTION_MAX_W / widest)
+    sc = scale * lerp(0.92, 1.0, ease((lt - s0) / 0.09))
+    f, sp = font(SEM_SIZE * sc), sp * sc
+    pitch = SEM_SIZE * SEM_ROW_GAP * scale
+    y0 = style.CAPTION_Y - pitch * (len(lay) - 1) / 2
+    d = ImageDraw.Draw(im)
+    ink = CREAM if inverted else INK
+    dim = tuple(int(c * 0.45 + (40 if inverted else 236) * 0.55) for c in ink)
+    k = a
+    said_now = max((i for i in range(a, b) if starts[i] <= lt), default=None)
+    for r, row in enumerate(lay):
+        x = im.width / 2 - (sum(f.getlength(w) for w in row) + sp * (len(row) - 1)) / 2
+        y = y0 + r * pitch
+        for w in row:
+            said = starts[k] <= lt or k == a
+            wl = f.getlength(w)
+            if is_key(w):
+                if said:  # a number shows only once it is said, with a small pop
+                    p = ease((lt - starts[k]) / 0.12) if k != a else 1.0
+                    fk = font(SEM_SIZE * sc * lerp(1.25, 1.0, p))
+                    d.text((x + wl / 2 + 3, y + 4), w, font=fk, fill=(0, 0, 0) if inverted else SHADOW, anchor="mm")
+                    d.text((x + wl / 2, y), w, font=fk, fill=RED, anchor="mm")
+            else:
+                fill = ink if (MODE != "semantic_follow" or said) else dim
+                if fill is ink:
+                    d.text((x + 3, y + 4), w, font=f, fill=(0, 0, 0) if inverted else SHADOW, anchor="lm")
+                d.text((x, y), w, font=f, fill=fill, anchor="lm")
+                if MODE == "semantic_follow" and k == said_now:
+                    d.rectangle((x, y + SEM_SIZE * sc * 0.5, x + wl, y + SEM_SIZE * sc * 0.5 + 7), fill=RED)
+            x += wl + sp
+            k += 1

@@ -47,6 +47,14 @@ def caption_box(cap: str, lt: float, dur: float, gaps=None, say=None, words=None
     times = subtitles.chunk_times(cap, dur, gaps, say, words)
     j = next((k for k, (s, e, _) in enumerate(times) if lt < e), len(times) - 1)
     text = times[j][2]
+    if subtitles.MODE:  # meaning-unit captions: 1-2 rows at the unit size
+        f = style.font(subtitles.SEM_SIZE)
+        lay = subtitles.rows(text.split()) or [text.split()]
+        tw = max(f.getlength(" ".join(r)) for r in lay)
+        scale = min(1.0, style.CAPTION_MAX_W / tw) if tw else 1.0
+        tw, h, pitch = tw * scale, subtitles.SEM_SIZE * scale, subtitles.SEM_SIZE * subtitles.SEM_ROW_GAP * scale
+        y0 = style.CAPTION_Y - pitch * (len(lay) - 1) / 2
+        return text, scale, (540 - tw / 2, y0 - h * 0.62 * 1.25, 540 + tw / 2, y0 + pitch * (len(lay) - 1) + h * 0.45 * 1.25)
     size, max_w = style.CAPTION_SIZE, style.CAPTION_MAX_W
     tw = style.font(size).getlength(text)
     scale = min(1.0, max_w / tw) if tw else 1.0
