@@ -39,7 +39,20 @@ def test_the_run_needs_the_gate_and_the_gate_sits_in_the_owner_environment():
     assert "needs.owner_gate.result == 'success'" in run["if"] and "!cancelled()" in run["if"]
     assert "secrets." not in str(gate)  # the gate job carries no secret
     steps = gate["steps"]
-    assert steps[-1]["run"] == "python3 scripts/owner_gate.py"
+    assert any(st.get("run") == "python3 scripts/owner_gate.py" for st in steps)
+    assert steps[-1].get("id") == "approved"  # the attempt is recorded only after the gate script passed
+
+
+def test_the_gate_runs_only_on_main():
+    assert "github.ref == 'refs/heads/main'" in WF["jobs"]["owner_gate"]["if"]
+
+
+def test_an_approval_is_not_reused_by_a_partial_rerun():
+    """Re-running only the failed run job keeps the gate's earlier result; the run must see the same attempt."""
+    assert WF["jobs"]["owner_gate"]["outputs"]["attempt"] == "${{ steps.approved.outputs.attempt }}"
+    run_if = WF["jobs"]["run"]["if"]
+    assert ("needs.owner_gate.result == 'success' && needs.owner_gate.outputs.attempt == format('{0}', github.run_attempt)"
+            in run_if)
 
 
 def test_a_run_waiting_for_the_owner_does_not_hold_the_shared_state():

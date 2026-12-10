@@ -68,10 +68,14 @@ jobs:
     # wait here until the owner approves this run on the run page (environment owner-acts, required reviewer = owner).
     # A token that can only start workflows (the external scheduler's) cannot approve. scripts/owner_gate.py stops the run when the
     # environment has no such rule, because GitHub creates a missing environment without rules. Owner audit 2026-12-11.
-    if: github.event_name == 'workflow_dispatch' && (inputs.release != '' || inputs.retire != '' || inputs.redo != '' || inputs.redescribe != '' || inputs.resume != '')
+    # Only on main, and the run job below accepts the approval only from the same attempt: re-running just the failed run job
+    # (allowed with Actions write) would otherwise reuse an earlier approval.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release != '' || inputs.retire != '' || inputs.redo != '' || inputs.redescribe != '' || inputs.resume != '')
     environment: owner-acts
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      attempt: ${{ steps.approved.outputs.attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -82,6 +86,11 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           GH_READ: ${{ github.token }}
         run: python3 scripts/owner_gate.py
+      - name: Record the approved attempt
+        id: approved
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
   run:
     needs: owner_gate
     # The run waits for the approval above, not the shared state: the concurrency group sits on this job, so a run that waits for the
@@ -90,7 +99,7 @@ jobs:
       group: pta-state
       cancel-in-progress: false
     # Production (06:17 KST) needs PTA_AUTORUN=true. The publish checks only read, and run once the ops repository is set.
-    if: ${{ !cancelled() && (needs.owner_gate.result == 'success' || (needs.owner_gate.result == 'skipped' && inputs.release == '' && inputs.retire == '' && inputs.redo == '' && inputs.redescribe == '' && inputs.resume == '')) && (github.event_name == 'workflow_dispatch' || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *') && vars.PTA_AUTORUN == 'true') || (github.event.schedule != '17 21 * * *' && github.event.schedule != '50 21 * * *' && vars.PTA_OPS_REPO != '')) }}
+    if: ${{ !cancelled() && ((needs.owner_gate.result == 'success' && needs.owner_gate.outputs.attempt == format('{0}', github.run_attempt)) || (needs.owner_gate.result == 'skipped' && inputs.release == '' && inputs.retire == '' && inputs.redo == '' && inputs.redescribe == '' && inputs.resume == '')) && (github.event_name == 'workflow_dispatch' || ((github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *') && vars.PTA_AUTORUN == 'true') || (github.event.schedule != '17 21 * * *' && github.event.schedule != '50 21 * * *' && vars.PTA_OPS_REPO != '')) }}
     environment: main-only   # 시크릿은 main 에서 도는 작업에만 (Settings → Environments)
     runs-on: ubuntu-latest
     timeout-minutes: 90
