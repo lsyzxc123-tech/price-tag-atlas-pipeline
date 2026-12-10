@@ -107,3 +107,31 @@ def test_settle_only_touches_an_open_reservation(con):
     before = rows(con)
     claude_api.settle(con, 1, 99.0, units=0, note="late write")
     assert rows(con) == before
+
+
+class Status(Exception):
+    def __init__(self, code):
+        super().__init__(f"http {code}")
+        self.status_code = code
+
+
+class RejectingClient(Client):
+    """The request was answered with an error status (429, 5xx) before any content."""
+
+    def __init__(self, code):
+        super().__init__()
+        self.code = code
+
+    def stream(self, **kw):
+        self.calls += 1
+        raise Status(self.code)
+
+
+def test_error_status_keeps_the_reservation_and_names_the_status(con):
+    for code in (429, 529):
+        with pytest.raises(Status):
+            call(con, RejectingClient(code))
+    got = rows(con)
+    assert [r["reserved"] for r in got] == [1, 1]
+    assert "http=429" in got[0]["note"] and "http=529" in got[1]["note"]
+    assert all(r["note"].endswith(" script") for r in got)

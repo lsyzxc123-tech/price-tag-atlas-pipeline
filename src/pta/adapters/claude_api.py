@@ -115,6 +115,18 @@ def settle(con: sqlite3.Connection, row: int, usd: float, *, units: float, note:
     con.commit()
 
 
+def mark_pending(con: sqlite3.Connection, row: int, err: BaseException, *, model_id: str, stage: str) -> None:
+    """The call failed after its reservation: keep the amount, record the error kind (and HTTP status when there is one).
+    An error reply may still follow an earlier attempt the SDK retried, so nothing is released here."""
+    status = getattr(err, "status_code", None)
+    why = type(err).__name__ + (f" http={status}" if isinstance(status, int) else "")
+    try:
+        con.execute("UPDATE cost_ledger SET note=? WHERE id=? AND reserved=1", (f"{model_id} PENDING {why} {stage}", row))
+        con.commit()
+    except sqlite3.Error:
+        pass  # the reservation row is already there; a failed note must not hide the original error
+
+
 def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_tokens: int = 16000,
              effort: str = "medium", video_id: str | None = None, client=None, model_id: str | None = None,
              stage: str = "script", schema: dict | None = None):
@@ -143,12 +155,16 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
     # row to its real cost; a call that fails after it may have been sent (dropped stream, timeout, killed process) leaves
     # the reservation counted as an uncertain charge, so the caps never see it as $0. If this write fails, nothing is sent.
     row = reserve(con, est, video_id=video_id, model_id=model_id, stage=stage)
-    if model_id in NO_SERVER_FALLBACK:
-        ctx = client.messages.stream(**kw)
-    else:  # a policy decline is re-run once by the API on its default fallback model instead of stopping the day
-        ctx = client.beta.messages.stream(**kw, betas=[FALLBACK_BETA], fallbacks="default")
-    with ctx as stream:
-        msg = stream.get_final_message()
+    try:
+        if model_id in NO_SERVER_FALLBACK:
+            ctx = client.messages.stream(**kw)
+        else:  # a policy decline is re-run once by the API on its default fallback model instead of stopping the day
+            ctx = client.beta.messages.stream(**kw, betas=[FALLBACK_BETA], fallbacks="default")
+        with ctx as stream:
+            msg = stream.get_final_message()
+    except BaseException as e:  # the reservation stays counted; the note says why, for reconciling against the bill
+        mark_pending(con, row, e, model_id=model_id, stage=stage)
+        raise
     served = getattr(msg, "model", None)
     usd = cost(served if served in PRICES else model_id, msg.usage)  # a fallback model bills at its own rate
     settle(con, row, usd, units=float(getattr(msg.usage, "output_tokens", 0) or 0),
