@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 import secrets as pysecrets
@@ -264,8 +265,8 @@ class YouTube:
                 break
             except AuthExpired:
                 raise
-            except YouTubeError:
-                if metrics == "views":
+            except YouTubeError as e:
+                if metrics == "views" or "HTTP 400" not in str(e):  # only "this metric list is not supported" falls back; quota, 403 and 5xx do not double the calls
                     raise
         d = json.loads(b)
         names = [c["name"] for c in d.get("columnHeaders", [])]
@@ -274,7 +275,10 @@ class YouTube:
             r = dict(zip(names, row))
             if r.get("insightTrafficSourceType") is not None and r.get("views") is not None:
                 eng = r.get("engagedViews")
-                out[str(r["insightTrafficSourceType"])] = {"views": float(r["views"]), "engagedViews": None if eng is None else float(eng)}
+                v, e2 = float(r["views"]), None if eng is None else float(eng)
+                if not math.isfinite(v) or (e2 is not None and not math.isfinite(e2)):
+                    raise YouTubeError("traffic sources: non-finite number in the answer")
+                out[str(r["insightTrafficSourceType"])] = {"views": v, "engagedViews": e2}
         return out
 
     def retention(self, video_id: str, start: str, end: str) -> list[tuple[float, float, float | None]]:

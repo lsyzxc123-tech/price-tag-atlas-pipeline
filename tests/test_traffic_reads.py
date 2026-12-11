@@ -129,3 +129,37 @@ def test_adapter_empty_answer_is_an_empty_dict_not_zero():
             return 200, {}, json.dumps({"access_token": "t", "expires_in": 3600}).encode()
         return 200, {}, json.dumps({"columnHeaders": [{"name": "insightTrafficSourceType"}, {"name": "views"}]}).encode()
     assert youtube.YouTube(CREDS, transport, _sleep=lambda s: None).traffic_sources("abc", "2026-12-01", "2026-12-08") == {}
+
+
+def test_failed_read_does_not_replace_an_earlier_empty_or_no_row(con):
+    public(con)
+    analyst.collect(con, Src([{"YT_SEARCH": {"views": 2.0, "engagedViews": None}}] * 6), AT)
+    assert row(con, 168)["status"] == "NO_ROW"
+    analyst.collect(con, Src([RuntimeError("z")] * 6), AT + dt.timedelta(hours=1))
+    assert row(con, 168)["status"] == "NO_ROW" and row(con, 168)["total_views"] == 2.0
+
+
+def _y(status_for):
+    from test_publish import CREDS
+    calls = []
+
+    def transport(method, url, headers, body, timeout):
+        if "oauth2" in url or "token" in url:
+            return 200, {}, json.dumps({"access_token": "t", "expires_in": 3600}).encode()
+        calls.append(url)
+        return status_for(url)
+    return youtube.YouTube(CREDS, transport, _sleep=lambda s: None), calls
+
+
+def test_adapter_falls_back_only_on_400_not_on_quota_or_forbidden():
+    y, calls = _y(lambda u: (403, {}, b'{"error": {"errors": [{"reason": "quotaExceeded"}]}}'))
+    with pytest.raises(youtube.YouTubeError):
+        y.traffic_sources("abc", "2026-12-01", "2026-12-08")
+    assert len(calls) == 1  # no second list tried
+
+
+def test_adapter_rejects_a_non_finite_number():
+    body = json.dumps({"columnHeaders": [{"name": "insightTrafficSourceType"}, {"name": "views"}], "rows": [["SHORTS", 1]]}).replace("1]]", "NaN]]")
+    y, _ = _y(lambda u: (200, {}, body.encode()))
+    with pytest.raises(youtube.YouTubeError):
+        y.traffic_sources("abc", "2026-12-01", "2026-12-08")

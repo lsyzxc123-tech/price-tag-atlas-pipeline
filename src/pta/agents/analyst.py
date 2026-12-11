@@ -222,7 +222,7 @@ def _traffic_read(con: sqlite3.Connection, uploader, r, pub: dt.datetime, a: int
     `traffic_reads` apart from `metrics`. `shorts_views` is views that began by swiping from the previous Short, not feed
     impressions. Four states are kept apart: OK (a SHORTS row came back; 0 stays a real 0), NO_ROW (other sources came
     back, no SHORTS row; value stays NULL, not assumed 0), EMPTY (no rows at all: no data yet or no views; NULL) and ERROR
-    (the call failed; NULL, retried next run). A worse answer never replaces an earlier OK. Must never stop collection."""
+    (the call failed; NULL, retried next run). A worse answer never replaces an earlier OK, and a failed call never replaces any earlier answer. Must never stop collection."""
     read = getattr(uploader, "traffic_sources", None)
     if read is None:
         return
@@ -234,7 +234,7 @@ def _traffic_read(con: sqlite3.Connection, uploader, r, pub: dt.datetime, a: int
         err = type(e).__name__
         log.warning("traffic source read failed: %s", err)
     prior = con.execute("SELECT status FROM traffic_reads WHERE video_id=? AND age_hours=?", (r["video_id"], a)).fetchone()
-    if prior and prior["status"] == "OK" and status != "OK":
+    if prior and (prior["status"] == "OK" and status != "OK" or prior["status"] != "ERROR" and status == "ERROR"):
         out.setdefault("traffic", {})["kept"] = out.get("traffic", {}).get("kept", 0) + 1
         return
     s = got.get("SHORTS") or {}
