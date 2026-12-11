@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import sqlite3
 import statistics
+import time
 
 from ..core import config
 from ..core.log import get_logger
@@ -186,6 +187,7 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
             con.execute("UPDATE publications SET status='REMOVED' WHERE upload_key=?", (r["upload_key"],))
             out["removed"] = out.get("removed", 0) + 1
     con.commit()
+    traffic: list = []  # reference reads, done after all required metrics are committed
     for r in con.execute("SELECT * FROM publications WHERE status='PUBLIC'").fetchall():
         pub = dt.datetime.fromisoformat(r["publish_at"].replace("Z", "+00:00"))
         age = (now - pub).total_seconds() / 3600
@@ -207,9 +209,97 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
                 out["snapshots"] += 1
             else:
                 out["refreshed"] = out.get("refreshed", 0) + 1
+            traffic.append((r, pub, a, end, False))
+        traffic += [(r, pub, a, pub.date() + dt.timedelta(days=a // 24), True) for a in AGES_HOURS
+                    if a in have and a not in set(due) | set(open_)]
         _settled_views(con, uploader, r, pub, age, have, out)
-    con.commit()
+    con.commit()  # everything required is saved before the first reference read is attempted
+    _traffic_phase(con, uploader, traffic, out)
     return out
+
+
+TRAFFIC_BACKFILL_MAX = 30  # old windows read at most this many times per run, so a first run cannot make a long burst of calls
+TRAFFIC_MAX_CONSECUTIVE_ERRORS = 2  # a failing endpoint is given up for the run after this many failed reads in a row
+TRAFFIC_BUDGET_S = 300  # no new reference read starts after this many seconds of reference reading in one run
+_DB_WIDE = ("disk", "full", "locked", "busy", "malformed", "corrupt", "readonly", "read-only", "unable to open", "i/o", "not a database")
+
+
+def _traffic_phase(con: sqlite3.Connection, uploader, jobs: list, out: dict) -> None:
+    """Reference only, never read by a verdict: views by traffic source for each window, kept in `traffic_reads` apart
+    from `metrics`. `shorts_views` is views that began by swiping from the previous Short, not feed impressions.
+    Runs after every required metric of this run is committed, so nothing here can roll back or delay them.
+    Reads stop for the run after TRAFFIC_MAX_CONSECUTIVE_ERRORS failed calls in a row or TRAFFIC_BUDGET_S seconds.
+    A database error here is told apart: one that only touches this table is counted as `db_error` and the phase
+    stops; one that looks database-wide (disk full, locked, corrupt, or `metrics` unreadable) is put in `out["error"]`,
+    where the daily run log and the health check report it, and never passed off as a reference-only failure."""
+    if getattr(uploader, "traffic_sources", None) is None or not jobs:
+        return
+    t0, errors, backfilled = time.monotonic(), 0, 0
+    for r, pub, a, end, is_backfill in jobs:
+        if errors >= TRAFFIC_MAX_CONSECUTIVE_ERRORS:
+            out.setdefault("traffic", {})["gave_up"] = True
+            return
+        if time.monotonic() - t0 > TRAFFIC_BUDGET_S:
+            out.setdefault("traffic", {})["budget_stop"] = True
+            return
+        try:
+            if is_backfill:
+                if backfilled >= TRAFFIC_BACKFILL_MAX:
+                    continue
+                prior = con.execute("SELECT status FROM traffic_reads WHERE video_id=? AND age_hours=?", (r["video_id"], a)).fetchone()
+                if prior and prior["status"] != "ERROR":
+                    continue  # read EMPTY or NO_ROW on a closed window is final
+                backfilled += 1
+            failed = _traffic_read(con, uploader, r, pub, a, end, out)
+            con.commit()
+        except sqlite3.Error as e:
+            con.rollback()  # only this reference write: required metrics were committed above
+            if _db_wide(con, e):
+                out["error"] = f"traffic_reads: database failure {type(e).__name__}: {str(e)[:100]}"
+                out.setdefault("traffic", {})["db_failure"] = True
+            else:
+                out.setdefault("traffic", {})["db_error"] = out.get("traffic", {}).get("db_error", 0) + 1
+                log.warning("traffic_reads failed: %s", type(e).__name__)
+            return
+        errors = errors + 1 if failed else 0
+
+
+def _db_wide(con: sqlite3.Connection, e: sqlite3.Error) -> bool:
+    if any(k in str(e).lower() for k in _DB_WIDE):
+        return True
+    try:
+        con.execute("SELECT 1 FROM metrics LIMIT 1").fetchone()
+        con.execute("SELECT 1 FROM publications LIMIT 1").fetchone()
+    except sqlite3.Error:
+        return True
+    return False
+
+
+def _traffic_read(con: sqlite3.Connection, uploader, r, pub: dt.datetime, a: int, end: dt.date, out: dict) -> bool:
+    """One window. Four states are kept apart: OK (a SHORTS row came back; 0 stays a real 0), NO_ROW (other sources came
+    back, no SHORTS row; value stays NULL, not assumed 0), EMPTY (no rows at all: no data yet or no views; NULL) and ERROR
+    (the call failed; NULL, retried next run). A worse answer never replaces an earlier OK, and a failed call never
+    replaces any earlier answer. Returns True when the call failed. Database errors are left to the caller."""
+    status, got, err = "ERROR", {}, None
+    try:
+        got = uploader.traffic_sources(r["platform_video_id"], pub.date().isoformat(), end.isoformat())
+        status = "EMPTY" if not got else ("OK" if "SHORTS" in got else "NO_ROW")
+    except Exception as e:  # noqa: BLE001  a reference number must never stop collection
+        err = type(e).__name__
+        log.warning("traffic source read failed: %s", err)
+    prior = con.execute("SELECT status FROM traffic_reads WHERE video_id=? AND age_hours=?", (r["video_id"], a)).fetchone()
+    tr = out.setdefault("traffic", {})
+    if prior and (prior["status"] == "OK" and status != "OK" or prior["status"] != "ERROR" and status == "ERROR"):
+        tr["kept"] = tr.get("kept", 0) + 1
+        return status == "ERROR"
+    s = got.get("SHORTS") or {}
+    con.execute("INSERT OR REPLACE INTO traffic_reads(video_id, age_hours, status, shorts_views, shorts_engaged, total_views, sources, error) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (r["video_id"], a, status, s.get("views"), s.get("engagedViews"),
+                 sum(v["views"] for v in got.values()) if got else None,
+                 json.dumps({k: v["views"] for k, v in sorted(got.items())}) if got else None, err))
+    tr[status.lower()] = tr.get(status.lower(), 0) + 1
+    return status == "ERROR"
 
 
 def _settled_views(con, uploader, r, pub, age, have, out) -> None:
