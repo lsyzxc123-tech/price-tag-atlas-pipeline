@@ -1,0 +1,6 @@
+{
+ "_comment": "Sample. Number speech rule (pta.agents.numberwords): mode on = every new plan has whole numbers of four or more digits spoken in full English in `say` (\"four thousand two hundred sixty four\", not \"forty two sixty four\"). Captions (`cap`) and data points are never changed. Years, decimals, percentages, amounts with cents and identifiers keep their reading. Off until the owner approves. Plans are stamped `number_speech`.",
+ "mode": "off",
+ "version": "n1",
+ "from": null
+}

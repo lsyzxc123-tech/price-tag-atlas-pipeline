@@ -13,39 +13,11 @@ import difflib
 import re
 from pathlib import Path
 
-ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
-TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+from .numberwords import ONES, TENS, cardinal  # noqa: E402  (the words live there so the planner never imports this shadow check)
+
 # words whose change matters for this channel (numbers, units, negation); other differences are recorded as minor
 CRITICAL = set(ONES) | set(t for t in TENS if t != "_") | set(
     "hundred thousand million billion point percent dollars euros pounds month year week hour not no never nothing didn't doesn't don't won't can't isn't wasn't".split())
-
-
-def _below_1000(n: int) -> list[str]:
-    out = []
-    if n >= 100:
-        out += [ONES[n // 100], "hundred"]
-        n %= 100
-    if n >= 20:
-        out.append(TENS[n // 10])
-        n %= 10
-        if n:
-            out.append(ONES[n])
-    elif n or not out:
-        out.append(ONES[n])
-    return out
-
-
-def cardinal(n: int) -> list[str]:
-    if n < 1000:
-        return _below_1000(n)
-    out = []
-    for size, name in ((10**9, "billion"), (10**6, "million"), (1000, "thousand")):
-        if n >= size:
-            out += _below_1000(n // size) + [name]
-            n %= size
-    if n:
-        out += _below_1000(n)
-    return out
 
 
 def year(n: int) -> list[str]:
@@ -117,6 +89,7 @@ def glue_fragments(heard: list[tuple[str, float, float]]) -> list[tuple[str, flo
 
 
 TAIL_SLACK_S = 0.15
+NUMBER_WORDS = set(ONES) | {t for t in TENS if t != "_"} | {"hundred", "thousand", "million", "billion", "point", "oh"}
 
 
 def compare(lines: list[str], heard: list[tuple[str, float, float]], speech_end: float | None = None) -> dict:
@@ -136,10 +109,25 @@ def compare(lines: list[str], heard: list[tuple[str, float, float]], speech_end:
             got.append(t)
             when.append((a, b))
     crit = CRITICAL | proper_nouns(lines)
-    diffs = []
+    spans = []  # [i1, i2, j1, j2]: differences, each widened to the whole number phrase it sits in, overlapping ones joined
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, exp, got, autojunk=False).get_opcodes():
         if op == "equal":
             continue
+        if any(x in NUMBER_WORDS for x in exp[i1:i2] + got[j1:j2]):
+            while i1 > 0 and exp[i1 - 1] in NUMBER_WORDS:
+                i1 -= 1
+            while i2 < len(exp) and exp[i2] in NUMBER_WORDS:
+                i2 += 1
+            while j1 > 0 and got[j1 - 1] in NUMBER_WORDS:
+                j1 -= 1
+            while j2 < len(got) and got[j2] in NUMBER_WORDS:
+                j2 += 1
+        if spans and (i1 <= spans[-1][1] or j1 <= spans[-1][3]):
+            spans[-1] = [min(spans[-1][0], i1), max(spans[-1][1], i2), min(spans[-1][2], j1), max(spans[-1][3], j2)]
+        else:
+            spans.append([i1, i2, j1, j2])
+    diffs = []
+    for i1, i2, j1, j2 in spans:
         e, h = exp[i1:i2], got[j1:j2]
         if j1 < j2:
             t, t_end = when[j1][0], when[j2 - 1][1]
@@ -148,9 +136,16 @@ def compare(lines: list[str], heard: list[tuple[str, float, float]], speech_end:
             t, t_end = when[k][1], when[min(k + 1, len(got) - 1)][0]
         else:
             t, t_end = 0.0, 0.0
+        kind = "tail_suspect" if (speech_end is not None and not e and t >= speech_end - TAIL_SLACK_S) else "other"
+        is_critical = bool(set(e + h) & crit)
+        if e and h:  # the script itself reads the number in pairs and the recognizer wrote the same digits another way
+            from . import numberwords
+            en, hn = [x for x in e if x in NUMBER_WORDS], [x for x in h if x in NUMBER_WORDS]  # "dollars", "percent" are not part of the digits
+            ds = numberwords.digit_string(en)
+            if ds is not None and ds == numberwords.digit_string(hn) and numberwords.is_pair_reading(en):
+                kind, is_critical = "ambiguous_reading", False
         diffs.append({"line": line_of[i1] if i1 < len(line_of) else (line_of[-1] if line_of else 0), "t": round(t, 2), "t_end": round(max(t, t_end), 2),
-                      "expected": " ".join(e), "heard": " ".join(h), "critical": bool(set(e + h) & crit),
-                      "kind": "tail_suspect" if (speech_end is not None and not e and t >= speech_end - TAIL_SLACK_S) else "other"})
+                      "expected": " ".join(e), "heard": " ".join(h), "critical": is_critical, "kind": kind})
     return {"diffs": diffs, "expected_words": len(exp), "heard_words": len(got)}
 
 
