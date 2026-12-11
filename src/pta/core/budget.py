@@ -59,14 +59,15 @@ def day_allowance(con: sqlite3.Connection, now: datetime | None = None) -> float
 
 
 def video_in_progress(con: sqlite3.Connection, video_id: str) -> bool:
-    """A video the pipeline started today and has not published: it has a job or artifact row made today, or money spent on it
-    today. Judged by production state, not by its total cost, so a reused id of an old video does not count as one in progress."""
+    """A video the pipeline has really worked on today and has not published: money (usd > 0) spent on it today, or a
+    produced artifact row made today. A bare job row does not count: `jobs.run_once` writes RUNNING before the work starts,
+    and a FAILED, cancelled or orphaned job row, or a free record (usd = 0, e.g. a dataset or upload call), proves no paid work.
+    Judged by production state, not by total cost, so a reused id of an old video does not count either."""
     if con.execute("SELECT 1 FROM publications WHERE video_id=?", (video_id,)).fetchone():
         return False
-    for table, col in (("jobs", "created_at"), ("artifacts", "created_at"), ("cost_ledger", "ts")):
-        if con.execute(f"SELECT 1 FROM {table} WHERE video_id=? AND date({col})=date('now') LIMIT 1", (video_id,)).fetchone():
-            return True
-    return False
+    if con.execute("SELECT 1 FROM cost_ledger WHERE video_id=? AND usd>0 AND date(ts)=date('now') LIMIT 1", (video_id,)).fetchone():
+        return True
+    return bool(con.execute("SELECT 1 FROM artifacts WHERE video_id=? AND date(created_at)=date('now') LIMIT 1", (video_id,)).fetchone())
 
 
 def check(con: sqlite3.Connection, estimate_usd: float, video_id: str | None = None, now: datetime | None = None) -> None:
