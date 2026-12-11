@@ -5,7 +5,9 @@ ledger doubles as a usage log. Paid calls must call `check` first.
 """
 from __future__ import annotations
 
+import calendar
 import sqlite3
+from datetime import datetime, timezone
 
 from . import config
 
@@ -44,13 +46,26 @@ def remaining(con: sqlite3.Connection) -> dict:
     return {"day": config.CAP_PER_DAY - s["day"], "month": config.CAP_PER_MONTH - s["month"]}
 
 
-def check(con: sqlite3.Connection, estimate_usd: float, video_id: str | None = None) -> None:
+def day_allowance(con: sqlite3.Connection, now: datetime | None = None) -> float:
+    """Pace line for today: PACE_DAY_MULT times the even share of the month's remaining budget over the days left
+    (UTC, today included). A few bad days cannot eat the month; it only ever tightens CAP_PER_DAY."""
+    now = now or datetime.now(timezone.utc)
+    days_left = calendar.monthrange(now.year, now.month)[1] - now.day + 1
+    left = max(config.CAP_LLM_MONTH - spent(con)["month"] + _sum(con, "date(ts)=date('now')"), 0.0)  # budget at the start of today
+    return min(config.CAP_PER_DAY, config.PACE_DAY_MULT * left / days_left)
+
+
+def check(con: sqlite3.Connection, estimate_usd: float, video_id: str | None = None, now: datetime | None = None) -> None:
     """Raise BudgetExceeded if estimate would cross any cap. No paid fallback is ever automatic."""
     s = spent(con, video_id)
     if video_id and s["video"] + estimate_usd > config.CAP_PER_VIDEO:
         raise BudgetExceeded(f"per-video cap: {s['video']:.2f}+{estimate_usd:.2f} > {config.CAP_PER_VIDEO}")
     if s["day"] + estimate_usd > config.CAP_PER_DAY:
         raise BudgetExceeded(f"daily cap: {s['day']:.2f}+{estimate_usd:.2f} > {config.CAP_PER_DAY}")
+    if video_id and s["video"] == 0 and s["day"] > 0:  # only the start of another video today: never stops one half way, the day's first always goes ahead
+        pace = day_allowance(con, now)
+        if s["day"] + estimate_usd > pace:
+            raise BudgetExceeded(f"daily pace: {s['day']:.2f}+{estimate_usd:.2f} > {pace:.2f}")
     if s["month"] + estimate_usd > config.CAP_PER_MONTH:
         raise BudgetExceeded(f"monthly cap: {s['month']:.2f}+{estimate_usd:.2f} > {config.CAP_PER_MONTH}")
 

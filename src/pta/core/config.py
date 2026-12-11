@@ -68,5 +68,6 @@ CAP_PER_DAY = 6.00
 CAP_PER_MONTH = 50.00  # the whole budget is the Claude API; the Claude subscription is not counted (owner, 2026-12-01)
 RESERVED_MONTHLY = 0.00  # nothing is reserved up front
 CAP_LLM_MONTH = 50.00  # Claude API share of the monthly cap
+PACE_DAY_MULT = 2.0  # a day may spend up to this many times its even share of what is left of the month (tightens CAP_PER_DAY, never loosens it)
 WARN_PER_MONTH = 40.00  # from here every run reports a warning; nothing stops until the cap
 POLICY_PATH = OPS / "config" / "autopublish.json"
