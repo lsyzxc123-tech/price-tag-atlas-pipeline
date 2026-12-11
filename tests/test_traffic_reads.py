@@ -6,7 +6,7 @@ import pytest
 
 from pta.adapters import youtube
 from pta.agents import analyst
-from test_health import PUB, Uploader, public
+from test_health import PUB, Uploader, m, public
 
 AT = PUB + dt.timedelta(days=11)  # 48 h and 7-day windows both closed and settled; 28-day not due
 VIEWS = {(PUB.date() + dt.timedelta(days=d)).isoformat(): v for d, v in ((2, 9), (7, 30))}
@@ -163,3 +163,133 @@ def test_adapter_rejects_a_non_finite_number():
     y, _ = _y(lambda u: (200, {}, body.encode()))
     with pytest.raises(youtube.YouTubeError):
         y.traffic_sources("abc", "2026-12-01", "2026-12-08")
+
+
+# ---------- isolation: calls, time, and database failures (synthetic)
+def _other():
+    import sqlite3
+    c = sqlite3.connect(str(db_path()))
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def db_path():
+    from pta.core import config
+    return config.DB_PATH
+
+
+def _metrics_seen(c):
+    return sorted(tuple(r) for r in c.execute("SELECT age_hours, name FROM metrics WHERE video_id='s050' AND age_hours>0"))
+
+
+def test_required_metrics_are_committed_before_the_first_reference_call(con):
+    public(con)
+    seen = []
+
+    class Probe(Src):
+        def traffic_sources(self, vid, start, end):
+            c = _other()  # a second connection sees only committed rows
+            seen.append(_metrics_seen(c))
+            c.close()
+            return super().traffic_sources(vid, start, end)
+    analyst.collect(con, Probe([{}] * 6), AT)
+    assert seen and all((48, "views") in s and (168, "views") in s for s in seen)
+
+
+def test_consecutive_failures_end_the_reference_reads_for_the_run(con):
+    for v in ("s050", "s051", "s052"):
+        public(con, v)
+    up = Src([RuntimeError("x")] * 20)
+    out = analyst.collect(con, up, AT)
+    assert len(up.traffic_calls) == analyst.TRAFFIC_MAX_CONSECUTIVE_ERRORS and out["traffic"]["gave_up"] is True
+    assert out["snapshots"] == 6 and m(con, "s050", 168, "views") == 30 and m(con, "s052", 168, "views") == 30  # required collection untouched
+
+
+def test_time_budget_stops_new_reference_reads(con, monkeypatch):
+    public(con)
+    ticks = iter([0, 0, 1000, 1000, 1000, 1000])
+    monkeypatch.setattr(analyst.time, "monotonic", lambda: next(ticks))
+    up = Src([{}] * 6)
+    out = analyst.collect(con, up, AT)
+    assert len(up.traffic_calls) == 1 and out["traffic"]["budget_stop"] is True
+
+
+def test_worst_case_call_count_is_bounded(con):
+    """Static bound: reads per run <= 3 windows per video + backfill cap, each read <= 4 API calls + 3 token calls."""
+    assert analyst.TRAFFIC_BACKFILL_MAX == 30 and analyst.TRAFFIC_MAX_CONSECUTIVE_ERRORS == 2 and analyst.TRAFFIC_BUDGET_S == 300
+    assert youtube.MAX_ATTEMPTS == 3
+
+
+def test_reference_table_missing_does_not_touch_metrics_and_is_counted(con):
+    public(con)
+    con.execute("DROP TABLE traffic_reads")
+    con.commit()
+    out = analyst.collect(con, Src([{}] * 6), AT)
+    assert out["traffic"]["db_error"] == 1 and "error" not in out and out["snapshots"] == 2
+    assert _metrics_seen(_other()) == [(48, "views"), (48, "views_settled"), (168, "views")] or (168, "views") in _metrics_seen(_other())
+
+
+def test_reference_store_failure_rolls_back_only_that_write(con):
+    public(con)
+    con.execute("CREATE TRIGGER boom BEFORE INSERT ON traffic_reads WHEN NEW.age_hours=168 "
+                "BEGIN SELECT RAISE(ABORT, 'reference row refused'); END")
+    con.commit()
+    out = analyst.collect(con, Src([{"SHORTS": {"views": 3.0, "engagedViews": None}}] * 6), AT)
+    c = _other()
+    assert (168, "views") in _metrics_seen(c) and (48, "views") in _metrics_seen(c)  # required metrics kept
+    stored = {r["age_hours"] for r in c.execute("SELECT age_hours FROM traffic_reads")}
+    assert 168 not in stored and out["traffic"]["db_error"] == 1 and "error" not in out
+    assert "db_failure" not in out["traffic"]
+
+
+def test_reference_transaction_failure_keeps_earlier_committed_reference_rows(con):
+    public(con)
+    con.execute("CREATE TRIGGER boom BEFORE INSERT ON traffic_reads WHEN NEW.age_hours=168 "
+                "BEGIN SELECT RAISE(ABORT, 'reference row refused'); END")
+    con.commit()
+    analyst.collect(con, Src([{"SHORTS": {"views": 3.0, "engagedViews": None}}] * 6), AT)
+    stored = {r["age_hours"]: r["status"] for r in _other().execute("SELECT age_hours, status FROM traffic_reads")}
+    assert stored.get(48) == "OK"  # the read before the failing one was committed on its own
+
+
+def test_database_wide_failure_is_reported_not_hidden_as_a_reference_failure(con):
+    public(con)
+    con.execute("CREATE TRIGGER boom BEFORE INSERT ON traffic_reads "
+                "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+    con.commit()
+    out = analyst.collect(con, Src([{}] * 6), AT)
+    assert out["traffic"]["db_failure"] is True and "disk is full" in out["error"]
+    assert "db_error" not in out["traffic"] and (168, "views") in _metrics_seen(_other())  # required metrics still saved
+
+
+def test_unreadable_metrics_table_counts_as_a_database_wide_failure(con):
+    import sqlite3
+    public(con)
+
+    class Broken:
+        def __init__(self, real):
+            self.real = real
+
+        def execute(self, sql, *a):
+            if "traffic_reads" in sql and sql.lstrip().upper().startswith("INSERT"):
+                raise sqlite3.OperationalError("something odd")
+            if "FROM metrics LIMIT 1" in sql:
+                raise sqlite3.DatabaseError("file is damaged")
+            return self.real.execute(sql, *a)
+
+        def __getattr__(self, n):
+            return getattr(self.real, n)
+    out = {}
+    analyst._traffic_phase(Broken(con), Src([{}] * 2), [({"video_id": "s050", "platform_video_id": "yt-s050"}, PUB, 48,
+                                                        PUB.date(), False)], out)
+    assert out["traffic"]["db_failure"] is True and "error" in out
+
+
+def test_required_metrics_failure_is_not_swallowed(con):
+    public(con)
+    con.execute("CREATE TRIGGER boom BEFORE INSERT ON metrics WHEN NEW.name='views' "
+                "BEGIN SELECT RAISE(ABORT, 'metrics store failed'); END")
+    con.commit()
+    import sqlite3
+    with pytest.raises(sqlite3.Error):
+        analyst.collect(con, Src([{}] * 6), AT)
