@@ -392,12 +392,13 @@ def pronunciation_item(out: Path, plan: dict, transcriber=None, timeout: float =
     r = speechcheck.compare([line["say"] for line in plan["script"]], heard, end)
     crit = [d for d in r["diffs"] if d["critical"]]
     tail = [d for d in r["diffs"] if d["kind"] == "tail_suspect" and not d["critical"]]
-    minor = [d for d in r["diffs"] if not d["critical"] and d["kind"] != "tail_suspect"]
-    ev = crit + tail
+    amb = [d for d in r["diffs"] if d["kind"] == "ambiguous_reading"]
+    minor = [d for d in r["diffs"] if not d["critical"] and d["kind"] not in ("tail_suspect", "ambiguous_reading")]
+    ev = crit + amb + tail
     if not ev:
         ev = [{"t": 0.0, "t_end": round(heard[-1][2], 2) if heard else 0.0, "line": 0, "note": "no critical difference over the whole narration"}]
     it = _item("pronunciation_roundtrip", "file", "WARN" if crit else "PASS", measured=len(crit),
-               unit=f"critical differences (numbers, units, negation, names); tail_suspect (talk after the voice stopped): {len(tail)}; minor: {len(minor)}",
+               unit=f"critical differences (numbers, units, negation, names); ambiguous_reading (script reads a number in pairs, recognizer wrote the same digits another way): {len(amb)}; tail_suspect (talk after the voice stopped): {len(tail)}; minor: {len(minor)}",
                threshold=0, basis="design; stand-in recognizer 2026-12-09: ~5% of clean lines show a critical difference and the rate against real listening is not yet known, so a WARN is a candidate to listen to",
                method="faster-whisper base.en int8 transcript vs script `say` words, both normalized (digits spelled out); t in voice.wav seconds", evidence=ev[:20])
     it["transcript"] = " ".join(w for w, _, _ in heard)

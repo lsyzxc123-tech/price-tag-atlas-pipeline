@@ -20,7 +20,7 @@ from ..adapters.datasets import registry, store
 from ..core import config
 from ..core.log import get_logger
 from ..render import frames
-from . import analyst, benchmark, curiosity, learner, packscore, reviewer, scorecard
+from . import analyst, benchmark, curiosity, learner, numberwords, packscore, reviewer, scorecard
 
 log = get_logger("planner")
 MAX_REVISIONS = 2
@@ -385,6 +385,7 @@ def problems(plan: dict, con: sqlite3.Connection, data: dict) -> tuple[list[str]
         dp.pop("value", None) if "expr" in dp else None
     try:
         filled = planmod.fill_values(plan, load)
+        filled, _ = numberwords.apply(filled)  # off unless config/number_speech.json says on; touches `say` only
         resolved = planmod.resolve(filled)
     except Exception as e:  # noqa: BLE001
         return [f"data points: {e}"], None

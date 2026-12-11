@@ -423,6 +423,11 @@
       ],
       "description": "Set by code for the long-form length experiment (exp005). Do not write it."
     },
+    "number_speech": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "Set by code: version of the number speech rule the plan's `say` was made under (whole numbers of four or more digits spoken in full). Do not write it."
+    },
     "curiosity": {
       "type": "string",
       "maxLength": 20,
