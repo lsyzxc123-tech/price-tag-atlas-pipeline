@@ -250,6 +250,33 @@ class YouTube:
         rows = d.get("rows") or []
         return dict(zip([c["name"] for c in d.get("columnHeaders", [])], rows[0])) if rows else {}
 
+    def traffic_sources(self, video_id: str, start: str, end: str) -> dict:
+        """Views of one video by traffic source type (Analytics API traffic-source report, the `yt-analytics.readonly`
+        scope we already hold). `SHORTS` is views that began by swiping from the previous Short; it is not a count of
+        feed impressions. Returns {TYPE: {"views": n, "engagedViews": n or None}}; `{}` means the API answered with no
+        rows (no data yet, or no views), which is not a zero. A failed call raises, so the caller never stores a made-up
+        number. `engagedViews` is asked for first and dropped if the API turns the longer list down."""
+        for metrics in ("views,engagedViews", "views"):
+            q = urllib.parse.urlencode({"ids": "channel==MINE", "startDate": start, "endDate": end, "metrics": metrics,
+                                        "dimensions": "insightTrafficSourceType", "filters": f"video=={video_id}"})
+            try:
+                _, _, b = self._call("GET", f"{ANALYTICS_URL}?{q}")
+                break
+            except AuthExpired:
+                raise
+            except YouTubeError:
+                if metrics == "views":
+                    raise
+        d = json.loads(b)
+        names = [c["name"] for c in d.get("columnHeaders", [])]
+        out: dict = {}
+        for row in d.get("rows") or []:
+            r = dict(zip(names, row))
+            if r.get("insightTrafficSourceType") is not None and r.get("views") is not None:
+                eng = r.get("engagedViews")
+                out[str(r["insightTrafficSourceType"])] = {"views": float(r["views"]), "engagedViews": None if eng is None else float(eng)}
+        return out
+
     def retention(self, video_id: str, start: str, end: str) -> list[tuple[float, float, float | None]]:
         """Audience retention curve of one video: up to 100 points (share of the video elapsed, share of viewers
         watching, standing against videos of similar length 0..1). One video per request, as the API requires."""
@@ -461,6 +488,9 @@ class FakeUploader:
 
     def retention(self, video_id: str, start: str, end: str) -> list:
         return []
+
+    def traffic_sources(self, video_id: str, start: str, end: str) -> dict:
+        return {}
 
     def set_thumbnail(self, video_id: str, path: Path) -> None:
         self.videos[video_id]["thumbnail"] = Path(path).name

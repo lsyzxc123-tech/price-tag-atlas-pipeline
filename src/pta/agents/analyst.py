@@ -207,9 +207,61 @@ def collect(con: sqlite3.Connection, uploader, now: dt.datetime | None = None) -
                 out["snapshots"] += 1
             else:
                 out["refreshed"] = out.get("refreshed", 0) + 1
+            _traffic_read(con, uploader, r, pub, a, end, out)
+        _traffic_backfill(con, uploader, r, pub, have, set(due) | set(open_), out)
         _settled_views(con, uploader, r, pub, age, have, out)
     con.commit()
     return out
+
+
+TRAFFIC_BACKFILL_MAX = 30  # old windows read once per run at most, so a first run cannot make a long burst of calls
+
+
+def _traffic_read(con: sqlite3.Connection, uploader, r, pub: dt.datetime, a: int, end: dt.date, out: dict) -> None:
+    """Reference only, never read by a verdict: views by traffic source for the window of age `a`, kept in
+    `traffic_reads` apart from `metrics`. `shorts_views` is views that began by swiping from the previous Short, not feed
+    impressions. Four states are kept apart: OK (a SHORTS row came back; 0 stays a real 0), NO_ROW (other sources came
+    back, no SHORTS row; value stays NULL, not assumed 0), EMPTY (no rows at all: no data yet or no views; NULL) and ERROR
+    (the call failed; NULL, retried next run). A worse answer never replaces an earlier OK. Must never stop collection."""
+    read = getattr(uploader, "traffic_sources", None)
+    if read is None:
+        return
+    status, got, err = "ERROR", {}, None
+    try:
+        got = read(r["platform_video_id"], pub.date().isoformat(), end.isoformat())
+        status = "EMPTY" if not got else ("OK" if "SHORTS" in got else "NO_ROW")
+    except Exception as e:  # noqa: BLE001  a reference number must never stop collection
+        err = type(e).__name__
+        log.warning("traffic source read failed: %s", err)
+    prior = con.execute("SELECT status FROM traffic_reads WHERE video_id=? AND age_hours=?", (r["video_id"], a)).fetchone()
+    if prior and prior["status"] == "OK" and status != "OK":
+        out.setdefault("traffic", {})["kept"] = out.get("traffic", {}).get("kept", 0) + 1
+        return
+    s = got.get("SHORTS") or {}
+    con.execute("INSERT OR REPLACE INTO traffic_reads(video_id, age_hours, status, shorts_views, shorts_engaged, total_views, sources, error) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (r["video_id"], a, status, s.get("views"), s.get("engagedViews"),
+                 sum(v["views"] for v in got.values()) if got else None,
+                 json.dumps({k: v["views"] for k, v in sorted(got.items())}) if got else None, err))
+    tr = out.setdefault("traffic", {})
+    tr[status.lower()] = tr.get(status.lower(), 0) + 1
+
+
+def _traffic_backfill(con: sqlite3.Connection, uploader, r, pub: dt.datetime, have: set, done: set, out: dict) -> None:
+    """Windows already snapshotted before this reading existed (or whose read failed) get one read. The window end is
+    the snapshot's own end, so past records are only added to, never changed. A window read EMPTY or NO_ROW is final."""
+    if getattr(uploader, "traffic_sources", None) is None:
+        return
+    for a in AGES_HOURS:
+        if a not in have or a in done:
+            continue
+        if out.get("traffic", {}).get("attempted", 0) >= TRAFFIC_BACKFILL_MAX:
+            return
+        prior = con.execute("SELECT status FROM traffic_reads WHERE video_id=? AND age_hours=?", (r["video_id"], a)).fetchone()
+        if prior and prior["status"] != "ERROR":
+            continue
+        _traffic_read(con, uploader, r, pub, a, pub.date() + dt.timedelta(days=a // 24), out)
+        out.setdefault("traffic", {})["attempted"] = out["traffic"].get("attempted", 0) + 1
 
 
 def _settled_views(con, uploader, r, pub, age, have, out) -> None:

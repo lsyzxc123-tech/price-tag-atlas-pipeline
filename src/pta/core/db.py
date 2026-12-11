@@ -86,6 +86,10 @@ CREATE TABLE IF NOT EXISTS packaging_scores(
   created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(video_id, idx));
 CREATE TABLE IF NOT EXISTS metric_reads(
   video_id TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY(video_id, name, day));
+CREATE TABLE IF NOT EXISTS traffic_reads(
+  video_id TEXT NOT NULL, age_hours INTEGER NOT NULL, status TEXT NOT NULL, shorts_views REAL, shorts_engaged REAL,
+  total_views REAL, sources TEXT, error TEXT, collected_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY(video_id, age_hours));
 CREATE TABLE IF NOT EXISTS settings(
   key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
 """
