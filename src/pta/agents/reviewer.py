@@ -364,7 +364,10 @@ def check_settled(plan: dict, tl: dict) -> list[str]:
     for i, line in enumerate(plan["script"]):
         span = tl["ends"][i] - tl["starts"][i]
         at = scenes.settle_time(scenes.staged(line["scene"], i, plan), span)
-        if at is not None and span - at < NUMBER_HOLD:
+        if at == float("inf"):
+            errs.append(f"line {line.get('id', i)}: a counter has two different ends but nothing on screen moves it, "
+                        "so it shows its first value for the whole line")
+        elif at is not None and span - at < NUMBER_HOLD:
             errs.append(f"line {line.get('id', i)}: numbers settle at {at:.2f}s of a {span:.2f}s scene (need {NUMBER_HOLD}s hold)")
     return errs
 
@@ -452,7 +455,48 @@ def check_layout(plan: dict, tl: dict, load) -> list[str]:
                 frames.render_frame(plan, tl, int((start + span * frac) * style.FPS), load)
     finally:
         style.TRACK_OVERFLOW = False
+        style.TEXT_BOXES.clear()
     return [f"text runs off the frame: {s!r}" for s in sorted(style.OVERFLOW)] + check_title_bar(plan)
+
+
+CAPTION_PAD = 4  # px kept clear around the caption's letters
+
+
+def caption_band() -> tuple[float, float]:
+    """Top and bottom (virtual px) of the short's caption row: the tallest letters and descenders of the caption
+    type at full size, its drop shadow (+4) and a margin. Scene text inside it collides with the caption."""
+    x0, y0, x1, y1 = style.font(style.CAPTION_SIZE).getbbox("ÅHgjy", anchor="lm")
+    return style.CAPTION_Y + y0 - CAPTION_PAD, style.CAPTION_Y + y1 + 4 + CAPTION_PAD
+
+
+def caption_clear(plan: dict, tl: dict, load) -> list[dict]:
+    """Scene text drawn on the caption row of a short, at the same three moments of every line as check_layout:
+    [{"line", "t", "text", "px"}], px = rows of overlap. s009 (2026-12-05): a 137-square grid pushed its counter onto
+    the caption and the frame review sent the plan back for a rewrite. Shadow for now: it changes no verdict."""
+    from ..render import frames
+    if plan.get("format") != "short":
+        return []
+    top, bottom = caption_band()
+    found: dict[tuple, dict] = {}
+    style.TRACK_OVERFLOW = True
+    try:
+        for i, start in enumerate(tl["starts"]):
+            span = tl["ends"][i] - start
+            for frac in (0.35, 0.7, 0.97):
+                style.TEXT_BOXES.clear()
+                t = start + span * frac
+                frames.render_frame(plan, tl, int(t * style.FPS), load)
+                for s, y0, y1 in style.TEXT_BOXES:
+                    if y0 < bottom and y1 > top:
+                        px = round(min(y1, bottom) - max(y0, top))
+                        key = (i, s)
+                        if key not in found or px > found[key]["px"]:
+                            found[key] = {"line": plan["script"][i].get("id", i), "t": round(t, 2), "text": s, "px": px}
+    finally:
+        style.TRACK_OVERFLOW = False
+        style.OVERFLOW.clear()
+        style.TEXT_BOXES.clear()
+    return list(found.values())
 
 
 def check_title_bar(plan: dict) -> list[str]:
