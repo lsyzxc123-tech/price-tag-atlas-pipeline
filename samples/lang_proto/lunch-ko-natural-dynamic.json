@@ -1,0 +1,233 @@
+{
+ "video_id": "proto-lunch-ko-natural",
+ "format": "short",
+ "topic": "점심값과 월급 상승률 (합성 예시)",
+ "angle": "same content, two languages, static vs dynamic motion (engine prototype) (natural spoken narration, shorts)",
+ "conclusion": "Prices that went up stay up; slower inflation only slows the climb.",
+ "region": "KR",
+ "titles": [
+  "점심값은 30%, 월급은 18%",
+  "6년 새 점심이 더 비싸졌다"
+ ],
+ "description": "Prototype render. Synthetic illustrative values, not statistics.",
+ "hashtags": [],
+ "cta": "",
+ "source_line": "예시용 합성 값 · 실제 통계 아님 · 엔진 시제품",
+ "sources": [
+  {
+   "dataset": "synthetic_demo"
+  }
+ ],
+ "disclosure": {
+  "ai_voice": true,
+  "realistic_synthetic_footage": false
+ },
+ "music": {
+  "bpm": 96,
+  "progression": 0,
+  "full_from": 2
+ },
+ "data_points": {
+  "lunch20": {
+   "literal": 8000,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "lunch26": {
+   "literal": 10400,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "rise": {
+   "literal": 30,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "pay": {
+   "literal": 18,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "gap": {
+   "literal": 12,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "days": {
+   "literal": 22,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "month": {
+   "literal": 228800,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "month20": {
+   "literal": 176000,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "extra": {
+   "literal": 52800,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "y2020": {
+   "literal": 2020,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "y2026": {
+   "literal": 2026,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  },
+  "six": {
+   "literal": 6,
+   "why": "synthetic illustrative value (prototype, not a statistic)"
+  }
+ },
+ "script": [
+  {
+   "id": "hook",
+   "say": "6년 전 점심 한 끼, 8,000원이었어요.",
+   "cap": "6년 전 점심 한 끼, 8,000원이었어요.",
+   "scene": {
+    "type": "roll_number",
+    "value": 8000,
+    "fmt": "{:,.0f}원",
+    "kicker": "2020년 점심 한 끼"
+   }
+  },
+  {
+   "id": "now",
+   "say": "지금 같은 메뉴를 시키면, 10,400원이 나와요.",
+   "cap": "지금 같은 메뉴는 10,400원.",
+   "scene": {
+    "type": "bar_compare",
+    "title": "점심 한 끼 가격",
+    "fmt": "{:,.0f}원",
+    "bars": [
+     {
+      "label": "2020년",
+      "value": 8000,
+      "color": "ink"
+     },
+     {
+      "label": "2026년",
+      "value": 10400,
+      "color": "accent",
+      "delay": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "rise",
+   "say": "6년 사이에 30%나 뛰었어요.",
+   "cap": "6년 사이에 30%나 뛰었어요.",
+   "scene": {
+    "type": "kinetic",
+    "text": "6년 만에 점심값 30% 상승",
+    "key_from": 3,
+    "key_to": 4
+   }
+  },
+  {
+   "id": "pay",
+   "say": "문제는 월급이에요. 같은 기간에 18%밖에 안 올랐거든요.",
+   "cap": "문제는 월급. 같은 기간 18%밖에 안 올랐어요.",
+   "scene": {
+    "type": "bar_compare",
+    "title": "2020년 대비 상승률",
+    "fmt": "{:.0f}%",
+    "bars": [
+     {
+      "label": "점심값",
+      "value": 30,
+      "color": "accent"
+     },
+     {
+      "label": "월급",
+      "value": 18,
+      "color": "ink",
+      "delay": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "gap",
+   "say": "그러니까 점심이 월급보다 12%p 앞서 달린 셈이죠.",
+   "cap": "그러니까 점심이 월급보다 12%p 앞선 셈.",
+   "scene": {
+    "type": "kinetic",
+    "text": "점심값이 월급보다 12%p 더 빨리 뛰었다",
+    "key_from": 2,
+    "key_to": 3
+   }
+  },
+  {
+   "id": "turn",
+   "say": "근데 한 끼로만 보면, 별거 아닌 것 같잖아요.",
+   "cap": "근데 한 끼로 보면, 별거 아닌 것 같죠.",
+   "scene": {
+    "type": "rehook",
+    "lines": [
+     "한 끼로 보면",
+     "작아 보이죠"
+    ]
+   }
+  },
+  {
+   "id": "month",
+   "say": "한 달로 늘려 볼게요. 스물두 번 먹으면, 228,800원이에요.",
+   "cap": "한 달 22번이면, 228,800원.",
+   "scene": {
+    "type": "roll_number",
+    "value": 228800,
+    "fmt": "{:,.0f}원",
+    "kicker": "한 달 점심값 (22번)"
+   }
+  },
+  {
+   "id": "extra",
+   "say": "6년 전보다 매달 52,800원씩 더 나가는 거예요.",
+   "cap": "6년 전보다 매달 52,800원 더.",
+   "scene": {
+    "type": "stack_bar",
+    "title": "한 달 점심값 228,800원",
+    "total": {
+     "label": "2026년 한 달",
+     "value": 228800
+    },
+    "parts": [
+     {
+      "label": "2020년 가격",
+      "value": 176000,
+      "color": "ink"
+     },
+     {
+      "label": "오른 몫",
+      "value": 52800,
+      "color": "accent"
+     }
+    ]
+   }
+  },
+  {
+   "id": "close",
+   "say": "물가 오름세가 꺾여도, 한번 오른 가격은 웬만해선 안 내려와요.",
+   "cap": "물가 오름세가 꺾여도, 오른 가격은 잘 안 내려와요.",
+   "scene": {
+    "type": "kinetic",
+    "text": "오른 가격은 내려오지 않는다",
+    "key_from": 2,
+    "key_to": 3
+   }
+  },
+  {
+   "id": "ask",
+   "say": "여러분 점심값은, 얼마나 올랐어요?",
+   "cap": "여러분 점심값은, 얼마나 올랐어요?",
+   "scene": {
+    "type": "text_card",
+    "lines": [
+     "내 점심값은",
+     "얼마나 올랐을까?"
+    ]
+   }
+  }
+ ],
+ "motion": "dynamic"
+}

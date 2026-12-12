@@ -16,7 +16,7 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
-from .. import calc, rights
+from .. import calc, lang, rights
 from .. import plan as planmod
 from ..adapters.datasets import store
 from ..core import config
@@ -42,6 +42,7 @@ EDITOR_CHECKS = {"spelling": ("spelling", "quality"), "caption_mismatch": ("narr
                  "visual": ("visual_qa", "quality"), "legal": ("legal_risk", "policy")}
 # Word ranges follow from the time ranges at the measured pace of the voice: 171 words a minute including the
 # pauses between lines (first real long-form render, 2026-12-01: 936 words came out at 5 min 28 s, under the floor).
+# The word ranges are the English bundle's (lang.py); a channel in another language counts in its own unit.
 WORDS = {"short": (80, 150), "long": (1050, 1450)}
 SECONDS = {"short": (20.0, 60.0), "long": (360.0, 540.0)}
 # exp005-long-length: the longer cut of a long-form video, marked by code with plan["length_variant"] == "L"
@@ -49,10 +50,11 @@ WORDS_L, SECONDS_L = (2100, 2500), (720.0, 900.0)
 
 
 def length_limits(plan: dict) -> tuple[tuple[int, int], tuple[float, float]]:
-    """(spoken words, seconds) a plan has to stay within."""
+    """(script length in the language's unit, seconds) a plan has to stay within."""
+    band = lang.get()["review"]["length"]
     if plan.get("format") == "long" and plan.get("length_variant") == "L":
-        return WORDS_L, SECONDS_L
-    return WORDS[plan["format"]], SECONDS[plan["format"]]
+        return tuple(band["long_L"]), SECONDS_L
+    return tuple(band[plan["format"]]), SECONDS[plan["format"]]
 MAX_VOICE_GAP = 1.5
 NUMBER_HOLD = 0.5  # seconds a counted-up number must stand at its true value before the cut
 MAX_FREEZE = {"short": 2.0, "long": 3.0}
@@ -76,6 +78,7 @@ OPENING_LINES = {"short": 2, "long": 4}  # where the title's promise must be del
 INTRO_SECONDS = {"short": 6.0, "long": 30.0}  # short: our own bound (two opening lines), no official figure exists
 DATA_MAX_AGE_DAYS = 45
 
+# English lists, kept for callers; the reviewer reads the active bundle's lists (lang.get()["review"]).
 BANNED = [r"in today'?s video", r"let'?s dive in", r"buckle up", r"without further ado", r"smash that", r"you won'?t believe",
           r"\bshocking\b", r"\binsane\b", r"mind[- ]blowing", r"\bgame[- ]changer\b", r"\bsecret (trick|hack)\b"]
 ADVICE = [r"\byou (should|need to|must|have to) (buy|sell|invest|move|quit|switch|refinance|save)\b", r"\b(buy|sell|invest) now\b",
@@ -236,11 +239,12 @@ def check_language(plan: dict) -> dict[str, list[str]]:
     text = " ".join([plan.get("description", ""), plan.get("cta", ""), *plan["titles"], th.get("label", ""), th.get("kicker", "")]
                     + [f"{line['say']} {line['cap']}" for line in plan["script"]]).lower()
     find = lambda pats: sorted({m.group(0) for p in pats for m in re.finditer(p, text)})  # noqa: E731
-    return {"banned": find(BANNED), "advice": find(ADVICE), "anecdote": find(ANECDOTE)}
+    r = lang.get()["review"]
+    return {"banned": find(r["banned"]), "advice": find(r["advice"]), "anecdote": find(r["anecdote"])}
 
 
 def _bigrams(text: str) -> Counter:
-    w = re.findall(r"[a-z']+|\d+", text.lower())
+    w = re.findall(lang.get()["review"]["word_re"], text.lower())
     return Counter(zip(w, w[1:]))
 
 
@@ -470,15 +474,15 @@ def preflight(prep: dict) -> list[str]:
     raw, plan, tl = prep["raw"], prep["plan"], prep["tl"]
     load = prep["data"].__getitem__
     found: list[tuple[str, list[str]]] = [("numbers_vs_source", check_numbers(plan, load))]
-    lang = check_language(plan)
-    found += [("banned_phrases", lang["banned"]), ("advice_language", lang["advice"]), ("fake_anecdote", lang["anecdote"]),
+    wording = check_language(plan)
+    found += [("banned_phrases", wording["banned"]), ("advice_language", wording["advice"]), ("fake_anecdote", wording["anecdote"]),
               ("packaging_numbers", check_packaging_numbers(raw)), ("promise_kept", check_promise(raw)),
               ("intro_delivers", check_intro(raw, tl)), ("unique_insight", check_insight(raw)),
               ("curiosity", curiosity.check(raw, tl)),
               ("endorsement", legal.endorsement(raw)), ("commercial", legal.commercial(raw))]
-    words = sum(len(line["say"].split()) for line in plan["script"])
+    words, unit = lang.script_length([line["say"] for line in plan["script"]]), lang.get()["review"]["unit"]
     (wlo, whi), (lo, hi) = length_limits(plan)
-    found.append(("word_count", [] if wlo <= words <= whi else [f"{words} words, expected {wlo}-{whi}"]))
+    found.append(("word_count", [] if wlo <= words <= whi else [f"{words} {unit}, expected {wlo}-{whi}"]))
     found.append(("container", [] if lo <= tl["total"] <= hi else [f"duration {tl['total']:.1f}s outside {lo}-{hi}s"]))
     found.append(("numbers_settled", check_settled(plan, tl)))
     found += [("scene_values", prechecks.scene_values(plan)), ("data_period", prechecks.data_period(plan, prep["data"])),
@@ -533,10 +537,10 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
         "WARN" if mirror else "PASS")
 
     # 3 language, policy
-    lang = check_language(plan)
-    add("banned_phrases", "quality", lang["banned"], "none found")
-    add("advice_language", "policy", lang["advice"], "no advice or investment language")
-    add("fake_anecdote", "policy", lang["anecdote"], "no first-person or invented-person anecdotes")
+    wording = check_language(plan)
+    add("banned_phrases", "quality", wording["banned"], "none found")
+    add("advice_language", "policy", wording["advice"], "no advice or investment language")
+    add("fake_anecdote", "policy", wording["anecdote"], "no first-person or invented-person anecdotes")
     disc = []
     if manifest["tts"]["engine"] != "none" and not plan["disclosure"]["ai_voice"]:
         disc.append("synthetic narration used but disclosure.ai_voice is false")
@@ -573,11 +577,12 @@ def review(video_id: str, con: sqlite3.Connection, write: bool = True, *, env: s
     add("rights", "rights", rights.problems(con, manifest["asset_ids"]), f"{len(manifest['asset_ids'])} assets cleared: " + ", ".join(manifest["asset_ids"]))
 
     # 6 script shape
-    words = sum(len(line["say"].split()) for line in plan["script"])
+    words, unit = lang.script_length([line["say"] for line in plan["script"]]), lang.get()["review"]["unit"]
     lo, hi = length_limits(plan)[0]
-    add("word_count", "quality", [] if lo <= words <= hi else [f"{words} words, expected {lo}-{hi}"], f"{words} words")
-    long_caps = [c for line in plan["script"] for _, _, c in subtitles.chunk_times(line["cap"], 1.0) if len(c) > style.CAPTION_MAX_CHARS]
-    add("caption_length", "quality", [f"caption chunk over {style.CAPTION_MAX_CHARS} chars: {c!r}" for c in long_caps], "all chunks fit")
+    add("word_count", "quality", [] if lo <= words <= hi else [f"{words} {unit}, expected {lo}-{hi}"], f"{words} {unit}")
+    max_chars = lang.get()["caption"]["max_chars"]
+    long_caps = [c for line in plan["script"] for _, _, c in subtitles.chunk_times(line["cap"], 1.0) if len(c) > max_chars]
+    add("caption_length", "quality", [f"caption chunk over {max_chars} chars: {c!r}" for c in long_caps], "all chunks fit")
     gaps = [f"{tl['starts'][i + 1] - (tl['starts'][i] + tl['durs'][i]):.2f}s silence after line {i}" for i in range(len(tl["starts"]) - 1)
             if tl["starts"][i + 1] - (tl["starts"][i] + tl["durs"][i]) > MAX_VOICE_GAP]
     add("narration_gaps", "quality", gaps, f"no gap over {MAX_VOICE_GAP}s")

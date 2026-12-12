@@ -10,6 +10,7 @@ from pathlib import Path
 
 import soundfile as sf
 
+from .. import lang
 from .. import plan as planmod
 from ..adapters import tts_kokoro
 from ..adapters.datasets import store
@@ -110,7 +111,7 @@ def produce(plan_path: str | Path, con: sqlite3.Connection, tts=None, workers: i
         "plan_sha256": planmod.plan_hash(raw), "preset": f"{style.PRESET}@{style.PRESET_VERSION}",
         "code_version": _code_version(), "tts": {"engine": tts.name, "voice": tts.voice},
         "datasets": {d: {k: metas[d][k] for k in ("sha256", "retrieved", "fetched_from", "last")} for d in metas},
-        "asset_ids": sorted(set(style.FONT_ASSET_IDS + ["audio:synth-in-house"] + [f"dataset:{d}" for d in metas]
+        "asset_ids": sorted(set(lang.get()["font_asset_ids"] + ["audio:synth-in-house"] + [f"dataset:{d}" for d in metas]
                                 + (tts_kokoro.ASSET_IDS if isinstance(tts, tts_kokoro.KokoroTTS) else []))),
         "caption_timing": {"lines": len(clips), "on_word_starts": on_words},
         "graph_geometry": graph_check.manifest(plan, tl, data.__getitem__),  # intent of every chart (analysis a3 compares it with the plan; the file check looks at the video)

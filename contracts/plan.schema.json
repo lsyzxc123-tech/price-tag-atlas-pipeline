@@ -228,7 +228,9 @@
                   "big_number",
                   "rehook",
                   "stack_bar",
-                  "text_card"
+                  "text_card",
+                  "kinetic",
+                  "roll_number"
                 ]
               }
             }
@@ -432,6 +434,13 @@
       "type": "string",
       "maxLength": 20,
       "description": "Set by code: version of the curiosity rules the plan was made under (surprising finding, question title, answer kept late). Plans without it follow the older rule of stating the key number in the opening lines. Do not write it."
+    },
+    "motion": {
+      "enum": [
+        "static",
+        "dynamic"
+      ],
+      "description": "dynamic: transitions with a swish on every cut (render/frames.py WIPE). Absent or static: the approved look."
     }
   }
 }

@@ -1,0 +1,404 @@
+{
+ "short": {
+  "frame0": "b890869a9d259f2c",
+  "frame55": "6b4fe3c67565bede",
+  "frame165": "4d7d41981bf56834",
+  "frame276": "082510a60d4326b0",
+  "frame386": "3bf037541b24c7cb",
+  "frame497": "9007b55672bb8769",
+  "frame607": "61ab4e968432223c",
+  "frame718": "eb232ffdf5d131ae",
+  "frame828": "1d6059f7272f6288",
+  "frame939": "2845648078e51c7c",
+  "frame1049": "c71563aea9f188f7",
+  "frame1104": "981e03e5aad619c8",
+  "srt": "0a07a60a8bd9cb12",
+  "timeline": "806a2419a747bf6e",
+  "mix": "3bbb2e6120e02ab7"
+ },
+ "short_title_bar": {
+  "frame0": "1ed8fd1249f669a4",
+  "frame184": "83bc5f2c49242fcc",
+  "frame552": "df6fa19be7204724",
+  "frame920": "8bc1fd07a2dc8874",
+  "frame1104": "70aa6f4dca11132d",
+  "srt": "0a07a60a8bd9cb12",
+  "timeline": "806a2419a747bf6e",
+  "mix": "3bbb2e6120e02ab7"
+ },
+ "long": {
+  "frame0": "dd17ebe83699b604",
+  "frame973": "a15efd115d6b31ce",
+  "frame2920": "c71dc6cc519d603e",
+  "frame4867": "e054c231a3898c76",
+  "frame6814": "9e9cb84a48792925",
+  "frame8761": "1a61d2f34cb3e269",
+  "frame10708": "2ea0d3f3de55b652",
+  "frame11681": "d88cc2a4ce047d30",
+  "srt": "0e0859e4e18c0a4f",
+  "timeline": "c4e7f3cde3fcd0b3",
+  "mix": "978c42397aab7c0b"
+ },
+ "scenes": {
+  "0:bill:0.05:0": "786571d95a940486",
+  "0:bill:0.05:1": "9f165f581809e66c",
+  "0:bill:0.6:0": "33e11b937e978fec",
+  "0:bill:0.6:1": "733bc98f216003c7",
+  "0:bill:2.5:0": "cc2a2a352314b93a",
+  "0:bill:2.5:1": "cc2a2a352314b93a",
+  "0:events": "fb65a78169047d8c",
+  "1:unit_grid:0.05:0": "8a216c557b309bf0",
+  "1:unit_grid:0.05:1": "2c8fb946f7acc292",
+  "1:unit_grid:0.6:0": "dd94b338318b997f",
+  "1:unit_grid:0.6:1": "829b9c83d68e9f95",
+  "1:unit_grid:2.5:0": "dd94b338318b997f",
+  "1:unit_grid:2.5:1": "dd94b338318b997f",
+  "1:events": "c174860374fcc8c9",
+  "2:bar_compare:0.05:0": "3bfa5bd33981d79b",
+  "2:bar_compare:0.05:1": "cdd512ebb11ac1eb",
+  "2:bar_compare:0.6:0": "c32b5e91ad7907bd",
+  "2:bar_compare:0.6:1": "d75b1e8b9341af9b",
+  "2:bar_compare:2.5:0": "49f49b98f87b0e01",
+  "2:bar_compare:2.5:1": "49f49b98f87b0e01",
+  "2:events": "6c4f4852c868542d",
+  "3:big_number:0.05:0": "189c91e3f7f84d2f",
+  "3:big_number:0.05:1": "ca2aebf5314f3ef7",
+  "3:big_number:0.6:0": "2651c4f5afb43d50",
+  "3:big_number:0.6:1": "3bf4f6ba59cf12b4",
+  "3:big_number:2.5:0": "5b25ba2004dc28f5",
+  "3:big_number:2.5:1": "5b25ba2004dc28f5",
+  "3:events": "29424e27929e2994",
+  "4:rehook:0.05:0": "80b06668c8492e2b",
+  "4:rehook:0.05:1": "80b06668c8492e2b",
+  "4:rehook:0.6:0": "fcf372affd3d4119",
+  "4:rehook:0.6:1": "fcf372affd3d4119",
+  "4:rehook:2.5:0": "fcf372affd3d4119",
+  "4:rehook:2.5:1": "fcf372affd3d4119",
+  "4:events": "bb0ec97145472098",
+  "5:stack_bar:0.05:0": "ed40509bb9027cd7",
+  "5:stack_bar:0.05:1": "ed40509bb9027cd7",
+  "5:stack_bar:0.6:0": "c7a8de9f13cb8279",
+  "5:stack_bar:0.6:1": "ae6fb3d2205aaa13",
+  "5:stack_bar:2.5:0": "2255e8971e812f71",
+  "5:stack_bar:2.5:1": "438fe1519e00f5e6",
+  "5:events": "4178e8d121f633e0",
+  "6:text_card:0.05:0": "181fc390e2c3103e",
+  "6:text_card:0.05:1": "181fc390e2c3103e",
+  "6:text_card:0.6:0": "61164eb62fa6a98a",
+  "6:text_card:0.6:1": "e3d00182b8e7a053",
+  "6:text_card:2.5:0": "ebcdfe64932a7b61",
+  "6:text_card:2.5:1": "ebcdfe64932a7b61",
+  "6:events": "9ccbb15c57fca38b",
+  "7:vs_board:0.05:0": "80e68cd0923b986b",
+  "7:vs_board:0.05:1": "6e14b43c2ff8667f",
+  "7:vs_board:0.6:0": "4dcf7a3e41831f90",
+  "7:vs_board:0.6:1": "96a9be2778a2f081",
+  "7:vs_board:2.5:0": "4dcf7a3e41831f90",
+  "7:vs_board:2.5:1": "4dcf7a3e41831f90",
+  "7:events": "35ee84e49c697b86"
+ },
+ "chunks": [
+  [
+   [
+    "Nobody",
+    "touched"
+   ],
+   [
+    "your",
+    "$100",
+    "bill."
+   ]
+  ],
+  [
+   [
+    "Every",
+    "$100"
+   ],
+   [
+    "a",
+    "month",
+    "in"
+   ],
+   [
+    "the",
+    "New",
+    "York"
+   ],
+   [
+    "metro",
+    "area",
+    "goes"
+   ],
+   [
+    "to",
+    "rent."
+   ]
+  ],
+  [
+   [
+    "Prices",
+    "rose",
+    "30.6%"
+   ],
+   [
+    "since",
+    "January",
+    "2020,"
+   ],
+   [
+    "the",
+    "fastest",
+    "climb"
+   ],
+   [
+    "since",
+    "1981."
+   ]
+  ],
+  [
+   [
+    "That",
+    "is"
+   ],
+   [
+    "the",
+    "same"
+   ],
+   [
+    "as",
+    "a",
+    "$23"
+   ],
+   [
+    "pay",
+    "cut."
+   ]
+  ],
+  [
+   [
+    "In",
+    "Austin,"
+   ],
+   [
+    "rent",
+    "takes"
+   ],
+   [
+    "31%",
+    "of"
+   ],
+   [
+    "the",
+    "median",
+    "paycheck,"
+   ],
+   [
+    "and",
+    "in",
+    "Miami"
+   ],
+   [
+    "it",
+    "takes",
+    "more."
+   ]
+  ]
+ ],
+ "chunk_times": [
+  [
+   [
+    0.0,
+    0.944444,
+    "Nobody touched"
+   ],
+   [
+    0.944444,
+    3.0,
+    "your $100 bill."
+   ]
+  ],
+  [
+   [
+    0.0,
+    1.078652,
+    "Every $100"
+   ],
+   [
+    1.078652,
+    1.516854,
+    "a month in"
+   ],
+   [
+    1.516854,
+    2.022472,
+    "the New York"
+   ],
+   [
+    2.022472,
+    2.629213,
+    "metro area goes"
+   ],
+   [
+    2.629213,
+    3.0,
+    "to rent."
+   ]
+  ],
+  [
+   [
+    0.0,
+    0.92126,
+    "Prices rose 30.6%"
+   ],
+   [
+    0.92126,
+    1.818898,
+    "since January 2020,"
+   ],
+   [
+    1.818898,
+    2.291339,
+    "the fastest climb"
+   ],
+   [
+    2.291339,
+    3.0,
+    "since 1981."
+   ]
+  ],
+  [
+   [
+    0.0,
+    0.517241,
+    "That is"
+   ],
+   [
+    0.517241,
+    1.086207,
+    "the same"
+   ],
+   [
+    1.086207,
+    2.431034,
+    "as a $23"
+   ],
+   [
+    2.431034,
+    3.0,
+    "pay cut."
+   ]
+  ],
+  [
+   [
+    0.0,
+    0.371429,
+    "In Austin,"
+   ],
+   [
+    0.371429,
+    0.742857,
+    "rent takes"
+   ],
+   [
+    0.742857,
+    1.428571,
+    "31% of"
+   ],
+   [
+    1.428571,
+    2.085714,
+    "the median paycheck,"
+   ],
+   [
+    2.085714,
+    2.514286,
+    "and in Miami"
+   ],
+   [
+    2.514286,
+    3.0,
+    "it takes more."
+   ]
+  ]
+ ],
+ "spoken_len": [
+  24,
+  19,
+  21,
+  5
+ ],
+ "language": [
+  {
+   "banned": [
+    "in today's video",
+    "let's dive in"
+   ],
+   "advice": [
+    "buy now",
+    "guaranteed",
+    "you should buy"
+   ],
+   "anecdote": []
+  },
+  {
+   "banned": [
+    "secret trick"
+   ],
+   "advice": [],
+   "anecdote": [
+    "my friend"
+   ]
+  },
+  {
+   "banned": [],
+   "advice": [
+    "never rent",
+    "this strategy will make",
+    "will make you",
+    "you need to refinance"
+   ],
+   "anecdote": []
+  },
+  {
+   "banned": [],
+   "advice": [],
+   "anecdote": []
+  }
+ ],
+ "limits": [
+  [
+   [
+    80,
+    150
+   ],
+   [
+    20.0,
+    60.0
+   ]
+  ],
+  [
+   [
+    1050,
+    1450
+   ],
+   [
+    360.0,
+    540.0
+   ]
+  ],
+  [
+   [
+    2100,
+    2500
+   ],
+   [
+    720.0,
+    900.0
+   ]
+  ]
+ ],
+ "notices": [
+  "Voice: AI-generated narration (synthetic voice, not a real person).",
+  "For information and education only. Not financial advice."
+ ]
+}

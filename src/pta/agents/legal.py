@@ -54,7 +54,7 @@ def commercial(plan: dict) -> list[str]:
 
 
 def description_terms(description: str, dataset_ids) -> list[str]:
-    from .packager import AI_DISCLOSURE, NOT_ADVICE
-    need = registry.notices(dataset_ids) + [AI_DISCLOSURE, NOT_ADVICE]
+    from .. import lang
+    need = registry.notices(dataset_ids) + [lang.get()["package"]["ai_disclosure"], lang.get()["package"]["not_advice"]]
     return [f"description lacks required notice {n[:60]!r}" for n in need if n not in description] + \
         [f"description: {h}" for h in _find(COMMERCIAL, [("text", description)])]

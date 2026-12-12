@@ -9,14 +9,15 @@ import shutil
 import sqlite3
 from pathlib import Path
 
+from .. import lang
 from .. import plan as planmod
 from ..core import config
 from ..core.hashing import sha256_file, sha256_json
 from ..render import frames, thumbnail
 from . import producer
 
-AI_DISCLOSURE = "Voice: AI-generated narration (synthetic voice, not a real person)."
-NOT_ADVICE = "For information and education only. Not financial advice."
+AI_DISCLOSURE = lang.EN["package"]["ai_disclosure"]  # English; a description uses the active bundle's notices
+NOT_ADVICE = lang.EN["package"]["not_advice"]
 
 
 MIN_CHAPTERS, MIN_CHAPTER_S = 3, 10  # YouTube turns timestamps into chapters only from 3 entries of 10 s or more, first at 0:00
@@ -92,7 +93,7 @@ def build_description(plan: dict, manifest: dict, metas: dict, chapters: list[st
         lines.append(f"- {m['publisher']}: {m['title'].split(',')[0]}, data through {m['last']}, retrieved {manifest['datasets'][d]['retrieved']}")
     lines += sources or []
     lines += registry.notices(metas)
-    lines += ["", AI_DISCLOSURE, NOT_ADVICE]
+    lines += ["", lang.get()["package"]["ai_disclosure"], lang.get()["package"]["not_advice"]]
     if plan.get("hashtags"):
         lines += ["", " ".join(plan["hashtags"])]
     return "\n".join(lines).strip() + "\n"
@@ -129,7 +130,7 @@ def package(video_id: str, con: sqlite3.Connection) -> Path:
         # Owner decision 2026-11-30: only realistic synthetic footage is disclosed in Studio (SYSTEM_SPEC 1.3).
         # The AI-voice notice in the description stays on every video.
         "altered_or_synthetic_content": bool(plan["disclosure"]["realistic_synthetic_footage"]),
-        "category": "Education", "language": "en", "video_sha256": review["video_sha256"],
+        "category": "Education", "language": lang.get()["package"]["language"], "video_sha256": review["video_sha256"],
         "requires_owner_approval": True,
     }
     if thumbs:
