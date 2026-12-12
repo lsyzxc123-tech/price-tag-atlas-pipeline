@@ -57,7 +57,10 @@ def available_datasets() -> dict:
 
 
 def next_id(con: sqlite3.Connection, fmt: str) -> str:
-    used = {r["video_id"] for r in con.execute("SELECT video_id FROM scripts")} | {p.stem for p in PLANS.glob("*.json")}
+    # a rejected plan leaves no plan file or scripts row, but it was paid for and logged: its id is spent, so the next attempt
+    # gets a new one and its cost is not added to the rejected plan's per-video total
+    used = ({r[0] for r in con.execute("SELECT video_id FROM scripts UNION SELECT video_id FROM cost_ledger UNION SELECT video_id FROM lessons") if r[0]}
+            | {p.stem for p in PLANS.glob("*.json")})
     nums = [int(m.group(1)) for v in used if (m := re.match(rf"{fmt[0]}(\d{{3}})", v))]
     return f"{fmt[0]}{max(nums, default=0) + 1:03d}"
 
