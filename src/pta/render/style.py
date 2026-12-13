@@ -107,7 +107,10 @@ def _paper(w: int, h: int) -> Image.Image:
 
 # Reviewer switch: when on, Canvas.text records any string drawn partly outside its canvas.
 TRACK_OVERFLOW = False
+TRACK_SMALL = False  # on only for the settled sample of each line: entrance animations pass through small sizes
 OVERFLOW: set[str] = set()
+SMALL: dict[str, float] = {}  # strings drawn smaller than MIN_TEXT_PX while tracking, with the size they were drawn at
+MIN_TEXT_PX = 24  # smaller than this is not readable on a phone (pre-registered 2026-12-12; a bill label drawn at 2.4 px passed the old check)
 
 
 class Canvas:
@@ -122,6 +125,8 @@ class Canvas:
     def text(self, x, y, s, size, fill=INK, weight="Black", anchor="mm"):
         f = font(int(size * SS), weight)
         self.d.text((x * SS, (y - self.oy) * SS), s, font=f, fill=fill, anchor=anchor)
+        if TRACK_SMALL and s and size < MIN_TEXT_PX:  # includes 0 and below: a label squeezed to nothing
+            SMALL[s] = min(SMALL.get(s, size), size)
         if TRACK_OVERFLOW and s and size >= 8:
             x0, y0, x1, y1 = self.d.textbbox((x * SS, (y - self.oy) * SS), s, font=f, anchor=anchor)
             if x0 < -2 or y0 < -2 or x1 > self.w * SS + 2 or y1 > self.h * SS + 2:

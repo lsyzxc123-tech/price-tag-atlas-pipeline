@@ -19,7 +19,7 @@ from ..adapters import claude_api
 from ..adapters.datasets import registry, store
 from ..core import config
 from ..core.log import get_logger
-from ..render import frames
+from ..render import frames, scenes
 from . import analyst, benchmark, curiosity, learner, numberwords, packscore, reviewer, scorecard
 
 log = get_logger("planner")
@@ -222,6 +222,8 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
                 raise ValueError(f"bad key name or decimals: {name[:40]!r} {dec}")
             value = calc.evaluate(str(key["expr"]), load)
             if bad := title_problem(title, value, con, past, video_id):
+                raise ValueError(bad)
+            if fmt == "short" and (bad := scenes.title_draw_problem(title)):  # the code writes this title into the plan; the script cannot shorten it
                 raise ValueError(bad)
             sp = None
             if cur["active"]:
