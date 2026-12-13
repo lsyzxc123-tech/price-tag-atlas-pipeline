@@ -31,6 +31,21 @@ def _fit(text: str, size: float, weight: str = "Black", max_w: float = 940, floo
     return max(floor, min(size, size * max_w / max(font(size * SS, weight).getlength(text) / SS, 1)))
 
 
+def fit_rows(text: str, size: float, weight: str = "Black", max_w: float = 940, floor: float = 0) -> tuple[list[str], float]:
+    """The text as one row when it fits `max_w` at `floor` or larger (exactly what _fit gives), else as two rows broken
+    where they are most even, with the size that fits the wider row. A row that still cannot reach `floor` is drawn at
+    `floor` and runs off the frame, which the layout check reports."""
+    one = size * max_w / max(font(size * SS, weight).getlength(text) / SS, 1)
+    words = text.split()
+    if one >= floor or len(words) < 2:
+        return [text], max(floor, min(size, one))
+    def wide(k: int) -> float:
+        return max(font(size * SS, weight).getlength(" ".join(r)) / SS for r in (words[:k], words[k:]))
+    k = min(range(1, len(words)), key=wide)
+    rows = [" ".join(words[:k]), " ".join(words[k:])]
+    return rows, max(floor, min(size, size * max_w / max(wide(k), 1)))
+
+
 def _fmt(fmt: str, v: float) -> str:
     return fmt.format(v)
 
@@ -476,6 +491,20 @@ def question_of(title: str) -> str | None:
     return q or None
 
 
+def title_draw_problem(title: str) -> str | None:
+    """None when the title's question can be drawn at TITLE_FLOOR or larger in the one or two rows the VS board gives it
+    (960 px wide), else why not. No picture is drawn: the same width arithmetic as vs_board, so a title that no layout
+    can hold is turned back with the packaging candidates, before the script is written."""
+    q = question_of(title)
+    if not q:
+        return None
+    rows, _ = fit_rows(q, 64, "Black", max_w=960, floor=TITLE_FLOOR)
+    worst = max(font(TITLE_FLOOR * SS, "Black").getlength(r) / SS for r in rows)
+    if worst > 960:
+        return f"title question is too long to draw: {len(q)} characters need {worst:.0f} px at {TITLE_FLOOR} px type in {len(rows)} row(s), 960 allowed"
+    return None
+
+
 def rounds_of(plan: dict, labels: list[str]) -> list[dict]:
     """Every two-bar comparison in the script between the same two places that says which side is better, in script
     order, as rounds of the scoreboard. Only drawn when there are two or more (one round is the opening itself)."""
@@ -551,8 +580,9 @@ def vs_board(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         y += 58
     q = sp.get("question")
     if q:
-        size = _fit(q, 64, "Black", max_w=960, floor=TITLE_FLOOR)
-        c.text(c.cx, max(y + 30, 1060), q, size, INK, "Black")
+        rows, size = fit_rows(q, 64, "Black", max_w=960, floor=TITLE_FLOOR)  # two rows when one would be too small to read
+        for k, row in enumerate(rows):
+            c.text(c.cx, max(y + 30, 1060) + k * size * 1.2, row, size, INK, "Black")
 
 
 def vs_board_events(sp: dict, dur: float) -> list[dict]:

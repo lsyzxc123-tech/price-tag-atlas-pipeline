@@ -440,15 +440,19 @@ def check_layout(plan: dict, tl: dict, load) -> list[str]:
     """Re-render three moments of every line and report text drawn partly outside the frame or stage."""
     from ..render import frames
     style.OVERFLOW.clear()
+    style.SMALL.clear()
     style.TRACK_OVERFLOW = True
     try:
         for i, start in enumerate(tl["starts"]):
             span = tl["ends"][i] - start
             for frac in (0.35, 0.7, 0.97):
+                style.TRACK_SMALL = frac == 0.97
                 frames.render_frame(plan, tl, int((start + span * frac) * style.FPS), load)
     finally:
-        style.TRACK_OVERFLOW = False
-    return [f"text runs off the frame: {s!r}" for s in sorted(style.OVERFLOW)] + check_title_bar(plan)
+        style.TRACK_OVERFLOW = style.TRACK_SMALL = False
+    return ([f"text runs off the frame: {s!r}" for s in sorted(style.OVERFLOW)]
+            + [f"text is too small to read on a phone: {s!r} is drawn at {px:.1f} px, the smallest allowed is {style.MIN_TEXT_PX}"
+               for s, px in sorted(style.SMALL.items())] + check_title_bar(plan))
 
 
 def check_title_bar(plan: dict) -> list[str]:
