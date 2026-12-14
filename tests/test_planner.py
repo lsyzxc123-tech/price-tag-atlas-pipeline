@@ -1,5 +1,6 @@
 import copy
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace as NS
 
 import pytest
@@ -195,12 +196,13 @@ def test_daily_run_end_to_end_in_dev(env, con, cpi, sample_plan, plans_dir):
         if ds != "cpi_u":
             raise RuntimeError("blocked")
         return META
-    r = daily.run(con, env="dev", client=c, tts=FakeTTS(), workers=2, fetch=fetch)
+    wed = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)  # a fixed weekday: on the long-form weekday (Sunday, Seoul) the run takes another path
+    r = daily.run(con, env="dev", now=wed, client=c, tts=FakeTTS(), workers=2, fetch=fetch)
     assert r["result"] == "OK", r
     assert [s["step"] for s in r["steps"]] == ["metrics", "fetch", "plan", "produce", "review", "publish"]
     row = con.execute("SELECT * FROM publications").fetchone()
     assert row["status"] == "SCHEDULED" and row["platform"] == "fake"
-    again = daily.run(con, env="dev", client=FakeClient([]), tts=FakeTTS(), fetch=fetch)
+    again = daily.run(con, env="dev", now=wed, client=FakeClient([]), tts=FakeTTS(), fetch=fetch)
     assert again["result"] == "HOLD" and "limits reached" in again["reason"]
 
 

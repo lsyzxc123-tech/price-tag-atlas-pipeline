@@ -44,7 +44,12 @@ def test_through_run_once_and_the_real_api_adapter(con, monkeypatch):
 
     from pta.adapters import claude_api
     from pta.core import jobs
-    monkeypatch.setattr(config, "PACE_MONTH", datetime.now(timezone.utc).strftime("%Y-%m"))
+    class FixedNow(datetime):  # the pace line depends on the date: on some days of the month it equals the $5 day below
+        @classmethod
+        def now(cls, tz=None):
+            return NOW if tz is None else NOW.astimezone(tz)
+    monkeypatch.setattr(budget, "datetime", FixedNow)
+    monkeypatch.setattr(config, "PACE_MONTH", "2026-12")
     budget.record(con, "anthropic", 2.5, video_id="v0")
     budget.record(con, "anthropic", 2.5, video_id="v1")  # a bad day
 
