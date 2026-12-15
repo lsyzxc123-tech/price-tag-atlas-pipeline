@@ -20,7 +20,7 @@ from ..adapters.datasets import registry, store
 from ..core import config
 from ..core.log import get_logger
 from ..render import frames, scenes
-from . import analyst, benchmark, curiosity, learner, numberwords, packscore, reviewer, scorecard
+from . import analyst, benchmark, curiosity, learner, numberwords, packscore, reviewer, scorecard, stalled
 
 log = get_logger("planner")
 MAX_REVISIONS = 2
@@ -58,6 +58,7 @@ def available_datasets() -> dict:
 
 def next_id(con: sqlite3.Connection, fmt: str) -> str:
     used = {r["video_id"] for r in con.execute("SELECT video_id FROM scripts")} | {p.stem for p in PLANS.glob("*.json")}
+    used |= stalled.closed_ids(stalled.load(con))  # a closed number is never drawn again (its cost and record stay)
     nums = [int(m.group(1)) for v in used if (m := re.match(rf"{fmt[0]}(\d{{3}})", v))]
     return f"{fmt[0]}{max(nums, default=0) + 1:03d}"
 
@@ -171,6 +172,9 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     if past:
         user.append("Already made. Choose a different question, a different title structure and a different finding:\n"
                     + "\n".join(f"- {r['title'] or r['hook']}" + (f" ({r['insight']})" if r["insight"] else "") for r in past))
+    closed = stalled.load(con)
+    if gone := stalled.closed_questions(closed)[-20:]:
+        user.append("Tried before and given up. Do not ask any of these questions again, in any wording:\n" + "\n".join(f"- {q}" for q in gone))
     if "oews_metro_median" in data and not reviewer.series_closed(con, "paycheck-vs-rent", video_id):
         user.append('Fixed series, allowed here: one candidate may be titled "Paycheck vs Rent: <occupation>, <city>". It is the only '
                     "title structure that may repeat. Its occupation, city, key number and finding must differ from every earlier episode.")
@@ -213,10 +217,13 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
         return None
     load = lambda ds: data[ds][0]  # noqa: E731
     schema = json.loads(planmod.SCHEMA_PATH.read_text())["properties"]["thumbnail"]["properties"]
-    good, dropped = [], []
+    good, dropped, repeats = [], [], 0
     for i, c in enumerate(reply.get("candidates") or []):
         try:
             title, key, th = str(c["title"]).strip(), c["key"], c.get("thumbnail") or {}
+            if not stalled.next_content_allowed(closed, title):  # same question as a closed number: not made again under a new one
+                repeats += 1
+                raise ValueError("same content as a closed video number")
             name, dec = str(key["name"]), int(key.get("decimals", 0))
             if not re.fullmatch(r"[a-z][a-z0-9_]{1,30}", name) or not 0 <= dec <= 3:
                 raise ValueError(f"bad key name or decimals: {name[:40]!r} {dec}")
@@ -259,6 +266,9 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     if dropped:
         log.warning(f"packaging candidates dropped: {dropped}", extra={"video_id": video_id})
     if not good:
+        if repeats:  # never fall back to an unchecked plan: the topic itself may be the closed one
+            raise PlanRejected([f"packaging: {repeats} candidate(s) repeat the question of a closed video number and no other survived "
+                                f"({'; '.join(dropped)[:300]})"])
         if gate["mode"] == "enforce" or cur["active"]:
             raise PlanRejected([f"packaging: no candidate met the hard rules ({'; '.join(dropped)[:300]})"])
         return None
@@ -494,6 +504,8 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
                 else:
                     plan["title_bar"] = True
             found, filled = problems(plan, con, data)
+            if not found and filled and not stalled.next_content_allowed(stalled.load(con), str((filled.get("titles") or [""])[0])):
+                found = ["the main question repeats a closed video number's question; ask a different question"]
             if not found and filled and env in reviewer.EDITOR_ENVS:
                 found = editor_problems(con, filled, data, client, vid)
         except ValueError as e:
@@ -512,8 +524,11 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
                       "states something the data points and dataset notes do not establish is removed or replaced by one that "
                       "a data point carries; do not reword it into a softer claim. Keep the word count in range "
                       "and reply with the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])}]
+    tried = ""
+    if isinstance(locals().get("plan"), dict) and isinstance(plan.get("titles"), list) and plan["titles"]:
+        tried = f" | title tried: '{str(plan['titles'][0])[:150]}'"  # kept so a closed number's question is known (stalled.py)
     con.execute("INSERT INTO lessons(video_id, kind, text) VALUES(?,?,?)",
-                (vid, "planner_reject", "; ".join(found[:5])[:500]))
+                (vid, "planner_reject", "; ".join(found[:5])[:480] + tried))
     con.commit()
     raise PlanRejected(found)
 
