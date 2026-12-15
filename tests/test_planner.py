@@ -407,3 +407,23 @@ def test_complete_marks_cache_breakpoints_and_prices_cache_tokens(monkeypatch):
     usage = NS(input_tokens=1000, output_tokens=0, cache_creation_input_tokens=2000, cache_read_input_tokens=10000)
     assert claude_api.cost("claude-opus-5-5", usage) == pytest.approx((1000 + 2500 + 500) * 4.0 / 1e6)
     assert claude_api.cost("claude-haiku-5-5", usage) == pytest.approx((1000 + 2500 + 1000) * 0.10 / 1e6)
+
+
+@pytest.mark.slow
+def test_each_failed_attempt_is_kept_for_later_study(con, cpi, sample_plan, plans_dir):
+    """A turned-back plan leaves its full problem list and its content in the private state, one line per attempt."""
+    wrong = _wrong_caption(new_plan(sample_plan))
+    c = FakeClient([json.dumps(wrong)] * 3)
+    with pytest.raises(planner.PlanRejected):
+        planner.generate(con, client=c, data={"cpi_u": (cpi, META)})
+    assert len(c.requests) == planner.MAX_REVISIONS + 1  # recording changes no decision
+    kept = [json.loads(line) for line in (config.DATA_DIR / planner.FAILED_DIR / "s002.jsonl").read_text().splitlines()]
+    assert [k["attempt"] for k in kept] == [1, 2, 3]
+    assert kept[0]["problems"] and kept[0]["plan"]["video_id"] == "s002"
+
+
+def test_failed_attempt_record_never_raises(con, monkeypatch, tmp_path):
+    blocked = tmp_path / "file"
+    blocked.write_text("x")
+    monkeypatch.setattr(config, "DATA_DIR", blocked)  # a directory cannot be made under a file
+    planner.record_failed_attempt("s999", 1, ["p"], {"a": 1})
