@@ -9,6 +9,7 @@ import time
 
 from ..core import config
 from ..core.log import get_logger
+from . import stalled
 
 log = get_logger("analyst")
 AGES_HOURS = (48, 168, 672)  # 2, 7 and 28 days after going public
@@ -134,6 +135,7 @@ def next_trend_topic(con: sqlite3.Connection, data: dict, path=None) -> dict | N
         return None
     used = {r[0] for r in con.execute("SELECT trend_id FROM publications WHERE trend_id IS NOT NULL "
                                       "AND status IN ('SCHEDULED','PRIVATE','PUBLIC')")}
+    used |= stalled.closed_trend_ids(stalled.load(con))  # a rising topic whose video number was given up is not handed out again
     for t in topics:
         if t.get("id") and t.get("topic") and t["id"] not in used and set(t.get("datasets", [])) <= set(data):
             return t

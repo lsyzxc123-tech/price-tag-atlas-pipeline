@@ -15,7 +15,7 @@ from ..adapters import claude_api, telegram, tts_kokoro
 from ..adapters.datasets import registry, store
 from ..core import budget, config, db
 from ..core.log import get_logger
-from . import analyst, benchmark, failstats, health, learner, planner, producer, publisher, reviewer, scorecard, tracker
+from . import analyst, benchmark, failstats, health, learner, planner, producer, publisher, reviewer, scorecard, stalled, tracker
 
 log = get_logger("daily")
 
@@ -33,6 +33,39 @@ def fails_today(con: sqlite3.Connection, day: str) -> int:
 
 def bump_fails(con: sqlite3.Connection, day: str) -> None:
     db.set_setting(con, FAILS, f"{day}:{fails_today(con, day) + 1}")
+
+
+def note_plan_failure(con: sqlite3.Connection, vid: str, now: dt.datetime, problems: list[str], step, trend_id: str = "") -> bool:
+    """A plan turned back before it was saved: count a content failure day on its number (stalled.py). Bookkeeping only;
+    it never stops or extends the run. True when this failure closed the number."""
+    try:
+        states = stalled.load(con)
+        was = vid in stalled.closed_ids(states)
+        st = stalled.record_failure(states, vid, now.astimezone(dt.timezone.utc).date().isoformat(),
+                                    stalled.kind_of_problems(problems), stalled.known_questions(con, vid), trend_id=trend_id)
+        stalled.save(con, states)
+        if st.closed and not was:
+            step("closed", video_id=vid, reason=st.reason)
+            return True
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"stalled bookkeeping failed: {type(e).__name__}: {e}"[:200])
+    return False
+
+
+def close_if_capped(con: sqlite3.Connection, vid: str | None, err: Exception, step, trend_id: str = "") -> None:
+    """The per-video cap turned the call back: no later try could spend on this number, so it is closed and the next
+    scheduled run draws a new one. The cap and the number's spent cost are unchanged; no attempt is added."""
+    if not vid or not str(err).startswith("per-video cap"):
+        return
+    try:
+        states = stalled.load(con)
+        if vid in stalled.closed_ids(states):
+            return
+        st = stalled.close_for_cap(states, vid, stalled.known_questions(con, vid), trend_id=trend_id)
+        stalled.save(con, states)
+        step("closed", video_id=vid, reason=st.reason)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"stalled bookkeeping failed: {type(e).__name__}: {e}"[:200])
 
 
 def other_topic(topic: str | None, failed: list[str]) -> str:
@@ -237,13 +270,18 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
     attempts = 0
     verdict = None
     path = None
+    closed_now = False  # a number closed in this run: its topic is not tried again under the next number
     while True:
         attempts += 1
         out["attempts"] = attempts
         kind = ATTEMPT_KINDS[min(attempts, len(ATTEMPT_KINDS)) - 1]
+        if closed_now and kind in ("plan", "fresh"):
+            kind = "other"
         if attempts > 1:
             step("remake", attempt=attempts, kind=kind)
         use_topic = {"plan": topic, "fresh": topic, "other": other_topic(topic, failed), "safe": safe_topic(data)}[kind]
+        working = planner.next_id(con, fmt)  # the number this attempt's plan will carry until it is saved
+        on_trend = trend["id"] if trend and kind in ("plan", "fresh") else ""
         try:
             try:
                 path = planner.generate(con, fmt=fmt, topic=use_topic, client=client, data=data, variant=variant,
@@ -258,19 +296,22 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
             verdict = None
             failed.append(f"plan rejected: {str(e)[:160]}")
             reason = f"plan rejected after {planner.MAX_REVISIONS} revisions: {e}"
+            closed_now = note_plan_failure(con, working, now, getattr(e, "problems", [str(e)]), step, on_trend) or closed_now
         except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
+            close_if_capped(con, working, e, step, on_trend)
             return stop(f"planner: {e}")
         else:
-            if attempts <= 2:
+            if kind in ("plan", "fresh"):
                 analyst.mark_topic_slot(path, slot, trend)
             vid = json.loads(path.read_text())["video_id"]
             out["video_id"] = vid
             step("plan", file=path.name, style_variant=variant, length_variant=length if attempts == 1 else None,
                  title_variant="T" if title_bar else "N",
-                 **({"topic_slot": slot, "trend_id": trend["id"] if trend else None} if slot and attempts <= 2 else {}))
+                 **({"topic_slot": slot, "trend_id": trend["id"] if trend else None} if slot and kind in ("plan", "fresh") else {}))
             try:
                 ok, verdict, bad = review_loop(con, path, vid, step, env=env, client=client, tts=tts, workers=workers, data=data)
             except (claude_api.Disabled, claude_api.Refused, claude_api.budget.BudgetExceeded) as e:
+                close_if_capped(con, vid, e, step, on_trend)
                 return stop(f"planner: {e}")
             if ok:
                 break
