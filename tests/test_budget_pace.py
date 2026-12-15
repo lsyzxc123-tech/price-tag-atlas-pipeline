@@ -8,6 +8,13 @@ from pta.core import budget, config
 NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)  # 21 days left including today
 
 
+@pytest.fixture(autouse=True)
+def _month_budget_50(monkeypatch):
+    """These tests pin the pace mechanism on a $50 month. At the $70 cap (owner, 2026-12-15) the daily cap binds before the pace line does."""
+    monkeypatch.setattr(config, "CAP_LLM_MONTH", 50.0)
+    monkeypatch.setattr(config, "CAP_PER_MONTH", 50.0)
+
+
 def _old(con, video_id, usd=1.0, days=3):
     con.execute("INSERT INTO cost_ledger(provider, video_id, usd, ts) VALUES('anthropic',?,?,datetime('now',?))", (video_id, usd, f"-{days} day"))
     con.commit()
