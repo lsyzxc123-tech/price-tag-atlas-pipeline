@@ -255,7 +255,7 @@ def test_a_cap_stop_during_the_review_closes_the_saved_number_only(flow, con, mo
 
 
 def test_caps_are_unchanged():
-    assert (config.CAP_PER_VIDEO, config.CAP_PER_MONTH) == (3.00, 50.00)
+    assert (config.CAP_PER_VIDEO, config.CAP_PER_MONTH) == (5.00, 70.00)  # owner, 2026-12-15
     assert (daily.MAX_ATTEMPTS, daily.MAX_FAILS_PER_DAY) == (4, 6)
 
 
