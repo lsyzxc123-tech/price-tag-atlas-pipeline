@@ -126,9 +126,32 @@ def test_pairs_are_unique_ranked_and_used_pairs_skipped():
 
 def test_extreme_and_empty_inputs():
     s = series()
-    ext = [a for a in state_angles.angles(s) if a["kind"] == "extreme"][0]
+    ext = [a for a in state_angles.angles(s, limit=50) if a["kind"] == "extreme"][0]
     assert ext["states"][0] == "FL" and ext["states"][1] == "DC"  # HI capped, so FL is the heaviest measurable
     assert state_angles.angles({}) == []
-    assert state_angles.angles(s, limit=0) == [ext]
+    assert state_angles.angles(s, limit=0) == []
     assert "PR" not in {p for a in state_angles.angles(s, limit=50) for p in a["states"]}  # left out by default
     assert "PR" in {p for a in state_angles.angles(s, limit=50, exclude=()) for p in a["states"]}
+
+
+def test_limit_counts_every_angle_including_extreme():
+    s = series()
+    for n in range(0, 12):
+        assert len(state_angles.angles(s, limit=n)) <= n
+
+
+def test_used_pair_never_comes_back_as_extreme():
+    s = series()
+    ext = [a for a in state_angles.angles(s, limit=50) if a["kind"] == "extreme"][0]
+    used = {frozenset(ext["states"])}
+    again = state_angles.angles(s, limit=50, used=used)
+    assert all(frozenset(a["states"]) not in used for a in again)
+
+
+def test_no_extreme_when_burdens_are_equal_or_too_close():
+    rows = {"06": ("California", 2000, 95000, 30.0), "48": ("Texas", 1400, 76000, 30.0)}
+    s, _ = registry.parse_acs_state(response(rows))
+    assert [a for a in state_angles.angles(s, limit=50) if a["kind"] == "extreme"] == []
+    rows["48"] = ("Texas", 1400, 76000, 31.0)  # 1 point: under the 2-point floor
+    s, _ = registry.parse_acs_state(response(rows))
+    assert [a for a in state_angles.angles(s, limit=50) if a["kind"] == "extreme"] == []

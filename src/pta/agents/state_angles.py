@@ -64,7 +64,7 @@ def _flip(t: dict, naive: str, min_naive_ratio: float, min_burden_gap: float) ->
 
 def angles(series: Series, *, exclude: tuple[str, ...] = ("PR",), min_naive_ratio: float = 1.15,
            min_burden_gap: float = 2.0, limit: int = 6, used: set[frozenset] | None = None) -> list[dict]:
-    """Angles ranked by strength, at most `limit`, each pair once. `used` holds state pairs already made into a video
+    """Angles ranked by strength, at most `limit` in total (extreme included), each pair once. `used` holds state pairs already made into a video
     (frozenset of two postal codes) so a follow-up never repeats a pair. Thresholds keep the contrast visible on screen:
     the obvious measure differs by at least 15 percent and the burden by at least two percentage points. Puerto Rico is
     left out by default: the channel explains U.S. state living costs, and its incomes sit far below every state."""
@@ -81,11 +81,15 @@ def angles(series: Series, *, exclude: tuple[str, ...] = ("PR",), min_naive_rati
             continue
         seen.add(pair)
         out.append(f)
-    if len(t) >= 2:
+    # extreme counts toward `limit`, skips a pair already used or proposed, and needs a visible gap: equal burdens
+    # (or a gap under min_burden_gap) are no ranking story
+    if len(out) < limit and len(t) >= 2:
         hi = max(t, key=lambda p: (t[p]["burden"], p))
         lo = min(t, key=lambda p: (t[p]["burden"], p))
-        out.append({"kind": "extreme", "states": [hi, lo], "names": [NAMES[hi], NAMES[lo]], "heavier": hi,
-                    "result": {"measure": "burden", "a": _expr(hi, "burden"), "b": _expr(lo, "burden"),
-                               "gap_points": round(t[hi]["burden"] - t[lo]["burden"], 1)},
-                    "rent": {"a": _expr(hi, "rent"), "b": _expr(lo, "rent")}, "score": 0.0})
+        gap = t[hi]["burden"] - t[lo]["burden"]
+        if hi != lo and gap >= min_burden_gap and frozenset((hi, lo)) not in seen:
+            out.append({"kind": "extreme", "states": [hi, lo], "names": [NAMES[hi], NAMES[lo]], "heavier": hi,
+                        "result": {"measure": "burden", "a": _expr(hi, "burden"), "b": _expr(lo, "burden"),
+                                   "gap_points": round(gap, 1)},
+                        "rent": {"a": _expr(hi, "rent"), "b": _expr(lo, "rent")}, "score": 0.0})
     return out
