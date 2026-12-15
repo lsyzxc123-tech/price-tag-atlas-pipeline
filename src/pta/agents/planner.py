@@ -458,6 +458,23 @@ def long_cut_brief() -> str:
                                   minutes=f"{reviewer.SECONDS_L[0] / 60:.0f}-{reviewer.SECONDS_L[1] / 60:.0f}")
 
 
+FAILED_DIR = "failed_plans"  # under config.DATA_DIR: the private saved state, never the public repository
+
+
+def record_failed_attempt(vid: str, attempt: int, found: list[str], plan: dict | None) -> None:
+    """Keep what a turned-back plan said and why: one JSON line per failed attempt in DATA_DIR/failed_plans/<video_id>.jsonl.
+    A rejected plan used to leave nothing but the first problem in the run log, so no later study could replay it. Bookkeeping
+    only: it changes no decision and never raises."""
+    try:
+        d = config.DATA_DIR / FAILED_DIR
+        d.mkdir(parents=True, exist_ok=True)
+        rec = {"video_id": vid, "attempt": attempt, "problems": [str(f)[:400] for f in found[:25]], "plan": plan}
+        with open(d / f"{vid}.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except (OSError, TypeError, ValueError) as e:  # noqa: BLE001
+        log.warning(f"failed plan was not kept: {type(e).__name__}", extra={"video_id": vid})
+
+
 def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None = None, client=None,
              data: dict | None = None, save: bool = True, variant: str | None = None,
              length: str | None = None, title_bar: bool = False, env: str | None = None) -> Path | dict:
@@ -480,6 +497,7 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
     found: list[str] = []
     for attempt in range(MAX_REVISIONS + 1):
         msg = claude_api.complete(con, system, messages, max_tokens=MAX_TOKENS_L if long_cut else MAX_TOKENS[fmt], video_id=vid, client=client)
+        plan = None
         try:
             if msg.stop_reason == "max_tokens":
                 raise ValueError("reply was cut off; write a shorter plan")
@@ -519,6 +537,7 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
             return path
         # the first problem, cut short: enough to count which rule sends plans back (run log is private, never the Actions log)
         log.warning(f"plan attempt {attempt + 1} has {len(found)} problem(s); first: {str(found[0])[:160]}", extra={"video_id": vid})
+        record_failed_attempt(vid, attempt + 1, found, plan if isinstance(plan, dict) else None)
         messages += [{"role": "assistant", "content": msg.content},
                      {"role": "user", "content": "The plan was checked and these problems were found. Fix every one. A sentence that "
                       "states something the data points and dataset notes do not establish is removed or replaced by one that "
