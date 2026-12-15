@@ -61,13 +61,13 @@ FONT_DIR = ROOT / "assets" / "fonts"
 DB_PATH = DATA_DIR / "app.sqlite"
 
 # Budget caps in USD (SYSTEM_SPEC 9.2). Changing these needs owner approval.
-# Owner decision 2026-12-01: Claude API may use up to $50 a month. The per-video and per-day caps were sized
+# Owner decision 2026-12-01: Claude API may use up to $50 a month; raised to $70 a month and $5 a video by the owner on 2026-12-15. The per-video and per-day caps were sized
 # for the worst case of an Opus long-form plan with two revisions (about $0.9 per call before the call is made).
-CAP_PER_VIDEO = 3.00
+CAP_PER_VIDEO = 5.00
 CAP_PER_DAY = 6.00
-CAP_PER_MONTH = 50.00  # the whole budget is the Claude API; the Claude subscription is not counted (owner, 2026-12-01)
+CAP_PER_MONTH = 70.00  # the whole budget is the Claude API; the Claude subscription is not counted (owner, 2026-12-01)
 RESERVED_MONTHLY = 0.00  # nothing is reserved up front
-CAP_LLM_MONTH = 50.00  # Claude API share of the monthly cap
+CAP_LLM_MONTH = 70.00  # Claude API share of the monthly cap
 PACE_MONTH = "2026-12"  # the pace line is a December-only measure (owner review 2026-12-11): from the first day of the next month it is off until re-approved
 PACE_MARGIN = 1.00  # kept out of the pace budget: the Console bill ran about this much above the ledger and the cause is unknown
 PACE_DAY_MULT = 2.0  # a day may spend up to this many times its even share of what is left of the month (tightens CAP_PER_DAY, never loosens it)
