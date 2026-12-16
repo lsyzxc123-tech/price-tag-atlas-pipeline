@@ -223,6 +223,40 @@ def test_replay_layout_rejections_add_no_day_then_the_cap_closes_it_and_a_new_nu
     assert out["result"] == "OK" and seen["published"] == ["s002"] and seen["generated"][-1] == "s002"
 
 
+def test_replay_repeated_hold_raises_the_alarm_then_the_cap_closes_the_number_and_the_alarm_clears(flow, con, monkeypatch):
+    """One number rejected again and again until its own spend reaches the per-video cap (now 5): the health step reports
+    the repeated HOLD, the number closes without raising any cap, the next run makes a new number and the alarm is gone."""
+    from pta.agents import health
+    seen, behaviour, run, plans = flow
+    monkeypatch.setattr("pta.core.config.APP_ENV", "prod")
+    monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
+    _spend(con, "s001", 4.62)
+    behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(daily.claude_api.budget.BudgetExceeded(f"per-video cap: 4.62+0.38 > {config.CAP_PER_VIDEO}"))
+
+    def prod_logs():  # the replay runs as "dev"; the alarm reads production logs only
+        d = config.DATA_DIR / "runs"
+        for f in d.glob("????-??-??*.json"):
+            o = json.loads(f.read_text())
+            o["env"] = "prod"
+            f.write_text(json.dumps(o))
+        return d
+
+    out = run("2026-12-14")
+    assert out["result"] == "HOLD" and s.closed_ids(s.load(con)) == {"s001"}  # the cap closes it on the first stop
+    cost = con.execute("SELECT ROUND(SUM(usd), 2) FROM cost_ledger WHERE video_id='s001'").fetchone()[0]
+    assert cost == 4.62 and config.CAP_PER_VIDEO == 5.00  # nothing raised, nothing spent by the stop
+    out = run("2026-12-15")  # a second stop, whatever its cause, is the case the alarm exists for
+    assert out["result"] == "HOLD"
+    now = __import__("datetime").datetime.fromisoformat("2026-12-15T22:00:00+00:00")
+    assert [i["kind"] for i in health.stall(con, now, prod_logs())] == ["repeat_hold"]
+
+    behaviour["fn"] = lambda con, vid: _saved(plans, vid)
+    out = run("2026-12-16")
+    assert out["result"] == "OK" and seen["published"] and "s001" not in seen["published"] and seen["published"][-1] == seen["generated"][-1]
+    now = __import__("datetime").datetime.fromisoformat("2026-12-16T22:00:00+00:00")
+    assert health.stall(con, now, prod_logs()) == []
+
+
 def test_replay_content_rejections_on_two_utc_days_close_the_number(flow, con):
     seen, behaviour, run, plans = flow
     behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(planner.PlanRejected(
