@@ -333,3 +333,26 @@ def test_a_quiet_channel_is_not_an_alarm_when_the_owner_switch_is_off(con, tmp_p
     _runlog(tmp_path, "2026-12-13", "2026-12-13T21:18:12+00:00", "HOLD")
     _runlog(tmp_path, "2026-12-14", "2026-12-14T21:18:27+00:00", "HOLD")
     assert health.stall(con, dt.datetime(2026, 12, 16, tzinfo=dt.timezone.utc), tmp_path) == []
+
+
+def test_one_hold_dev_logs_and_a_damaged_log_report_nothing(con, tmp_path, monkeypatch):
+    monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
+    now = dt.datetime(2026, 12, 15, 22, 0, tzinfo=dt.timezone.utc)
+    _runlog(tmp_path, "2026-12-14", "2026-12-14T21:18:27+00:00", "OK", "s001")
+    _runlog(tmp_path, "2026-12-15", "2026-12-15T21:18:27+00:00", "HOLD")          # only one of the last two
+    assert health.stall(con, now, tmp_path) == []
+    o = json.loads((tmp_path / "2026-12-14.json").read_text())
+    o["env"], o["result"] = "dev", "HOLD"
+    (tmp_path / "2026-12-14.json").write_text(json.dumps(o))                       # a dev HOLD is not production
+    (tmp_path / "2026-12-13.json").write_text("{broken")
+    assert health.stall(con, now, tmp_path) == []
+    _upload(con, "s009", "2026-12-15 21:00:00")
+    con.execute("UPDATE publications SET status='REMOVED'")
+    con.commit()
+    assert [i["kind"] for i in health.stall(con, now, tmp_path)] == []              # nothing but a removed row: no upload to age
+
+
+def test_a_failing_stall_check_does_not_hide_the_other_readings(con, tmp_path, monkeypatch):
+    monkeypatch.setattr(health, "stall", lambda *a, **k: (_ for _ in ()).throw(ValueError("bad log")))
+    r = health.run(con, dt.datetime(2026, 12, 15, tzinfo=dt.timezone.utc), tmp_path)
+    assert any(i["kind"] == "api_error" and "stall check failed" in i["detail"] for i in r["items"])

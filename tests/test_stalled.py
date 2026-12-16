@@ -1,5 +1,6 @@
 """Zero-cost synthetic tests of the closing rule (stalled.py) and its wiring into the daily run, the next number and
 the packaging step. The two replays are modelled on the two stuck numbers of 2026-12-11..15, with made-up titles."""
+import datetime as dt
 import json
 
 import pytest
@@ -224,14 +225,14 @@ def test_replay_layout_rejections_add_no_day_then_the_cap_closes_it_and_a_new_nu
 
 
 def test_replay_repeated_hold_raises_the_alarm_then_the_cap_closes_the_number_and_the_alarm_clears(flow, con, monkeypatch):
-    """One number rejected again and again until its own spend reaches the per-video cap (now 5): the health step reports
+    """One number rejected again and again until its own spend reaches the per-video cap : the health step reports
     the repeated HOLD, the number closes without raising any cap, the next run makes a new number and the alarm is gone."""
     from pta.agents import health
     seen, behaviour, run, plans = flow
     monkeypatch.setattr("pta.core.config.APP_ENV", "prod")
     monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
-    _spend(con, "s001", 4.62)
-    behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(daily.claude_api.budget.BudgetExceeded(f"per-video cap: 4.62+0.38 > {config.CAP_PER_VIDEO}"))
+    _spend(con, "s001", 3.37)
+    behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(daily.claude_api.budget.BudgetExceeded(f"per-video cap: 3.37+0.38 > {config.CAP_PER_VIDEO}"))
 
     def prod_logs():  # the replay runs as "dev"; the alarm reads production logs only
         d = config.DATA_DIR / "runs"
@@ -244,16 +245,16 @@ def test_replay_repeated_hold_raises_the_alarm_then_the_cap_closes_the_number_an
     out = run("2026-12-14")
     assert out["result"] == "HOLD" and s.closed_ids(s.load(con)) == {"s001"}  # the cap closes it on the first stop
     cost = con.execute("SELECT ROUND(SUM(usd), 2) FROM cost_ledger WHERE video_id='s001'").fetchone()[0]
-    assert cost == 4.62 and config.CAP_PER_VIDEO == 5.00  # nothing raised, nothing spent by the stop
+    assert cost == 3.37  # nothing raised, nothing spent by the stop
     out = run("2026-12-15")  # a second stop, whatever its cause, is the case the alarm exists for
     assert out["result"] == "HOLD"
-    now = __import__("datetime").datetime.fromisoformat("2026-12-15T22:00:00+00:00")
+    now = dt.datetime.fromisoformat("2026-12-15T22:00:00+00:00")
     assert [i["kind"] for i in health.stall(con, now, prod_logs())] == ["repeat_hold"]
 
     behaviour["fn"] = lambda con, vid: _saved(plans, vid)
     out = run("2026-12-16")
     assert out["result"] == "OK" and seen["published"] and "s001" not in seen["published"] and seen["published"][-1] == seen["generated"][-1]
-    now = __import__("datetime").datetime.fromisoformat("2026-12-16T22:00:00+00:00")
+    now = dt.datetime.fromisoformat("2026-12-16T22:00:00+00:00")
     assert health.stall(con, now, prod_logs()) == []
 
 

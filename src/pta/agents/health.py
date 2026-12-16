@@ -4,7 +4,7 @@
             a number that went backwards or jumped, and metrics steps that failed in recent daily runs.
 2. costs    per video: Claude API calls, USD and tokens from the cost ledger, plus production run seconds from the run logs.
 3. stall    production stopped without anyone noticing: the last two production runs both ended in HOLD, or no upload was
-            made for a day (2026-12-11..15: four days with no upload and no alarm).
+            made for a day.
 4. overlap  our titles against the competitor titles we already collect (benchmark + tracker): a title too close to one of
             theirs is listed for a look. The reviewer's own repetition checks against our videos stay as they are.
 
@@ -174,7 +174,12 @@ def overlap(con: sqlite3.Connection, limit: float = OVERLAP_LIMIT, days: int = O
 
 
 def run(con: sqlite3.Connection, now: dt.datetime | None = None, runs_dir: Path | None = None) -> dict:
-    items = metrics(con, now, runs_dir) + stall(con, now, runs_dir) + overlap(con)
+    items = metrics(con, now, runs_dir)
+    try:  # a damaged run log must not take the other readings down with it
+        items += stall(con, now, runs_dir)
+    except Exception as e:  # noqa: BLE001
+        items.append({"kind": "api_error", "video_id": None, "detail": f"stall check failed: {type(e).__name__}"})
+    items += overlap(con)
     counts: dict[str, int] = {}
     for i in items:
         counts[i["kind"]] = counts.get(i["kind"], 0) + 1
