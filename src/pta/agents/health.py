@@ -3,7 +3,9 @@
 1. metrics  collection problems in the stored numbers: a snapshot that never came, a reference count that stopped moving,
             a number that went backwards or jumped, and metrics steps that failed in recent daily runs.
 2. costs    per video: Claude API calls, USD and tokens from the cost ledger, plus production run seconds from the run logs.
-3. overlap  our titles against the competitor titles we already collect (benchmark + tracker): a title too close to one of
+3. stall    production stopped without anyone noticing: the last two production runs both ended in HOLD, or no upload was
+            made for a day.
+4. overlap  our titles against the competitor titles we already collect (benchmark + tracker): a title too close to one of
             theirs is listed for a look. The reviewer's own repetition checks against our videos stay as they are.
 
 Verdict inputs (`views` per age) are only read here. Nothing is written to `metrics`.
@@ -27,6 +29,8 @@ JUMP_X, JUMP_MIN = 10.0, 500  # a day-over-day reference jump of at least 10x an
 RECENT_RUNS = 3         # daily runs read for metrics step errors
 OVERLAP_LIMIT = 0.85    # title similarity (lower-case, digits folded) that is listed
 OVERLAP_DAYS = 30
+HOLD_RUNS = 2           # this many production runs in a row ending in HOLD is reported
+NO_UPLOAD_HOURS = 26    # no upload made for this long is reported (one daily run plus a late start)
 
 
 def _t(s: str) -> dt.datetime:
@@ -120,6 +124,39 @@ def costs(con: sqlite3.Connection, runs_dir: Path | None = None) -> list[dict]:
     return sorted(by.values(), key=lambda v: v["video_id"])
 
 
+def stall(con: sqlite3.Connection, now: dt.datetime | None = None, runs_dir: Path | None = None) -> list[dict]:
+    """Reads only. `repeat_hold`: the last HOLD_RUNS production run logs (by start time) all ended in HOLD.
+    `no_upload`: the newest upload (any state but removed) is older than NO_UPLOAD_HOURS. Only when the owner switch lets
+    production run at all (otherwise a quiet channel is intended), and never for a channel with no upload yet."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if config.prod_blocked_reason("prod"):
+        return []
+    out: list[dict] = []
+    d = runs_dir or (config.DATA_DIR / "runs")
+    logs = []
+    for f in (sorted(d.glob("????-??-??*.json")) if d.exists() else []):
+        try:
+            o = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(o, dict) and o.get("env") == "prod" and o.get("result") and o.get("started"):
+            logs.append(o)
+    logs.sort(key=lambda o: o["started"])
+    last = logs[-HOLD_RUNS:]
+    if len(last) == HOLD_RUNS and all(o["result"] == "HOLD" for o in last):
+        who = ", ".join(sorted({o["video_id"] for o in last if o.get("video_id")})) or "no number"
+        out.append({"kind": "repeat_hold", "video_id": None,
+                    "detail": f"production ended in HOLD {HOLD_RUNS} runs in a row ({who}): {str(last[-1].get('reason', ''))[:140]}"})
+    row = con.execute("SELECT MAX(created_at) AS t FROM publications WHERE status != 'REMOVED'").fetchone()
+    if row and row["t"]:
+        t = _t(row["t"].replace(" ", "T"))
+        t = t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+        hours = (now - t).total_seconds() / 3600
+        if hours >= NO_UPLOAD_HOURS:
+            out.append({"kind": "no_upload", "video_id": None, "detail": f"no upload for {hours:.0f} hours (limit {NO_UPLOAD_HOURS})"})
+    return out
+
+
 def _norm(t: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\d$,.%]+", "#", t.lower())).strip()
 
@@ -137,7 +174,12 @@ def overlap(con: sqlite3.Connection, limit: float = OVERLAP_LIMIT, days: int = O
 
 
 def run(con: sqlite3.Connection, now: dt.datetime | None = None, runs_dir: Path | None = None) -> dict:
-    items = metrics(con, now, runs_dir) + overlap(con)
+    items = metrics(con, now, runs_dir)
+    try:  # a damaged run log must not take the other readings down with it
+        items += stall(con, now, runs_dir)
+    except Exception as e:  # noqa: BLE001
+        items.append({"kind": "api_error", "video_id": None, "detail": f"stall check failed: {type(e).__name__}"})
+    items += overlap(con)
     counts: dict[str, int] = {}
     for i in items:
         counts[i["kind"]] = counts.get(i["kind"], 0) + 1

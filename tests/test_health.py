@@ -290,3 +290,69 @@ def test_claude_ledger_note_keeps_stage_last_with_token_counts(con):
     note = con.execute("SELECT note FROM cost_ledger WHERE video_id='s301'").fetchone()[0]
     assert note == "claude-haiku-5-5 in=1200 out=300 summary"
     assert health.costs(con)[0]["in_tokens"] == 1200
+
+
+# ---------- 4. stall alarm: repeated HOLD, no upload for a day (reads only)
+def _runlog(d, name, started, result, vid=None, reason=""):
+    o = {"started": started, "env": "prod", "steps": [], "result": result, "reason": reason}
+    if vid:
+        o["video_id"] = vid
+    (d / f"{name}.json").write_text(json.dumps(o))
+
+
+def _upload(con, vid, created):
+    con.execute("INSERT INTO publications(upload_key, video_id, platform, platform_video_id, privacy, publish_at, status, format, created_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?)", (f"k-{vid}", vid, "youtube", f"yt-{vid}", "private", None, "SCHEDULED", "short", created))
+    con.commit()
+
+
+def test_two_holds_in_a_row_and_a_day_without_upload_are_reported(con, tmp_path, monkeypatch):
+    monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
+    _runlog(tmp_path, "2026-12-13", "2026-12-13T21:18:12+00:00", "HOLD", reason="planner: per-video cap")
+    _runlog(tmp_path, "2026-12-14", "2026-12-14T21:18:27+00:00", "HOLD", reason="planner: per-video cap")
+    _upload(con, "s014", "2026-12-10 21:18:21")
+    items = {i["kind"]: i for i in health.stall(con, dt.datetime(2026, 12, 14, 21, 30, tzinfo=dt.timezone.utc), tmp_path)}
+    assert set(items) == {"repeat_hold", "no_upload"} and "per-video cap" in items["repeat_hold"]["detail"]
+    assert {i["kind"] for i in health.run(con, dt.datetime(2026, 12, 14, 21, 30, tzinfo=dt.timezone.utc), tmp_path)["items"]} >= {"repeat_hold", "no_upload"}
+
+
+def test_a_good_run_a_recent_upload_or_a_single_hold_report_nothing(con, tmp_path, monkeypatch):
+    monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
+    now = dt.datetime(2026, 12, 15, 22, 0, tzinfo=dt.timezone.utc)
+    _runlog(tmp_path, "2026-12-14", "2026-12-14T21:18:27+00:00", "HOLD")
+    _runlog(tmp_path, "2026-12-15", "2026-12-15T15:28:23+00:00", "HOLD")
+    _runlog(tmp_path, "2026-12-15-s017", "2026-12-15T15:47:22+00:00", "OK", "s017")
+    _upload(con, "s017", "2026-12-15 15:47:22")
+    assert health.stall(con, now, tmp_path) == []
+
+
+def test_a_quiet_channel_is_not_an_alarm_when_the_owner_switch_is_off(con, tmp_path, monkeypatch):
+    monkeypatch.setenv("PTA_REQUIRE_AUTORUN", "true")
+    monkeypatch.setenv("AUTORUN", "false")
+    monkeypatch.setattr("pta.core.config.APP_ENV", "prod")
+    _runlog(tmp_path, "2026-12-13", "2026-12-13T21:18:12+00:00", "HOLD")
+    _runlog(tmp_path, "2026-12-14", "2026-12-14T21:18:27+00:00", "HOLD")
+    assert health.stall(con, dt.datetime(2026, 12, 16, tzinfo=dt.timezone.utc), tmp_path) == []
+
+
+def test_one_hold_dev_logs_and_a_damaged_log_report_nothing(con, tmp_path, monkeypatch):
+    monkeypatch.delenv("PTA_REQUIRE_AUTORUN", raising=False)
+    now = dt.datetime(2026, 12, 15, 22, 0, tzinfo=dt.timezone.utc)
+    _runlog(tmp_path, "2026-12-14", "2026-12-14T21:18:27+00:00", "OK", "s001")
+    _runlog(tmp_path, "2026-12-15", "2026-12-15T21:18:27+00:00", "HOLD")          # only one of the last two
+    assert health.stall(con, now, tmp_path) == []
+    o = json.loads((tmp_path / "2026-12-14.json").read_text())
+    o["env"], o["result"] = "dev", "HOLD"
+    (tmp_path / "2026-12-14.json").write_text(json.dumps(o))                       # a dev HOLD is not production
+    (tmp_path / "2026-12-13.json").write_text("{broken")
+    assert health.stall(con, now, tmp_path) == []
+    _upload(con, "s009", "2026-12-15 21:00:00")
+    con.execute("UPDATE publications SET status='REMOVED'")
+    con.commit()
+    assert [i["kind"] for i in health.stall(con, now, tmp_path)] == []              # nothing but a removed row: no upload to age
+
+
+def test_a_failing_stall_check_does_not_hide_the_other_readings(con, tmp_path, monkeypatch):
+    monkeypatch.setattr(health, "stall", lambda *a, **k: (_ for _ in ()).throw(ValueError("bad log")))
+    r = health.run(con, dt.datetime(2026, 12, 15, tzinfo=dt.timezone.utc), tmp_path)
+    assert any(i["kind"] == "api_error" and "stall check failed" in i["detail"] for i in r["items"])
