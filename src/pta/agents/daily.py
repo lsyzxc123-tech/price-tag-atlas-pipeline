@@ -93,6 +93,20 @@ def safe_topic(data: dict, today: dt.date | None = None) -> str:
             "No claims about streaks, continuity or 'every month', no ranking of many years, one plain conclusion.")
 
 
+REPEAT_STOPS = {"visual_qa"}  # picture faults come from the renderer, not from the question: a new number draws them again
+
+
+def fault_kinds(bad: list[str]) -> set[str]:
+    """The kinds of review finding that stop a run when they repeat: the word before the first colon, picture faults only.
+    Script faults (fact_check, wording ...) keep the owner's four attempts of 2026-12-04."""
+    return {k for k in (str(b).split(":", 1)[0].strip() for b in bad if ":" in str(b)) if k in REPEAT_STOPS}
+
+
+def repeated_faults(prev: set[str], bad: list[str]) -> set[str]:
+    """Kinds that failed the review in the last attempt and fail it again now."""
+    return prev & fault_kinds(bad)
+
+
 def review_loop(con, path, vid, step, *, env, client, tts, workers, data):
     """Render and review a plan; a failed review goes back to the writer once. Returns (passed, last verdict, findings)."""
     revised = False
@@ -270,6 +284,7 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
     attempts = 0
     verdict = None
     path = None
+    prev_kinds: set[str] = set()  # kinds of finding of the last failed review in this run
     closed_now = False  # a number closed in this run: its topic is not tried again under the next number
     while True:
         attempts += 1
@@ -317,6 +332,11 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
                 break
             failed.append("; ".join(bad)[:200])
             reason = f"review verdict {verdict}"
+            repeat = repeated_faults(prev_kinds, bad)
+            prev_kinds = fault_kinds(bad)
+            if repeat:  # the same kind of fault twice in a row: another number would spend the day on it again
+                bump_fails(con, day)
+                return stop(f"same fault twice ({', '.join(sorted(repeat))}): {reason}")
         bump_fails(con, day)
         if attempts >= MAX_ATTEMPTS or failed_before + attempts >= MAX_FAILS_PER_DAY:
             return stop(reason)
@@ -380,6 +400,7 @@ def video_today(con: sqlite3.Connection, day: str, tz: str = "Asia/Seoul") -> bo
 
 
 STANDIN_LINE = "예약 제작(06:17)이 시작되지 않아 06:50 대체 실행이 오늘 제작을 돌렸다. GitHub 예약 실행이 빠진 날이다"
+RETRY_LINE = "오늘 제작은 이미 한 번 시작됐지만 영상이 아직 없어 대체 실행이 다시 시도했다"
 
 
 def reminder_lines(today: dt.date | None = None) -> list[str]:
@@ -402,7 +423,8 @@ def reminder_lines(today: dt.date | None = None) -> list[str]:
 
 def message(outs: list[dict], tz: str = "Asia/Seoul", today: dt.date | None = None) -> str:
     """The owner's summary of one day's runs: what was scheduled, why a run stopped, and the cost warning."""
-    lines = [STANDIN_LINE] if outs and outs[0].get("standin") else []
+    standin = outs[0].get("standin") if outs else None
+    lines = [RETRY_LINE if standin == "retry" else STANDIN_LINE] if standin else []
     for o in outs:
         vid = o.get("video_id") or "영상 없음"
         if o["result"] == "OK":
