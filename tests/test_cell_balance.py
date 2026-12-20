@@ -50,3 +50,22 @@ def test_without_a_number_it_still_alternates_and_a_result_ends_it(con):
     assert analyst.next_variant(con, "short") == "B"
     con.execute("UPDATE experiments SET result='keep A' WHERE id='exp001-short-style'")
     assert _next(con, "s022", "T") == "A" and analyst.next_variant(con, "long", "l001", "N") == "A"
+
+
+def test_title_and_style_together_fill_all_eight_cells(con):
+    """From the real state (s018 T/B, s019 N/A, s020 N/B) the next five shorts complete the eight cells once each."""
+    analyst.register_experiments(con)
+    for h in HISTORY:
+        _add(con, *h)
+    for vid in ("s021", "s022", "s023", "s024", "s025"):
+        t = analyst.next_title_variant(con, "short", vid)
+        _add(con, vid, analyst.next_variant(con, "short", vid, t), t)
+    rows = con.execute("SELECT video_id, variant, title_variant FROM publications WHERE video_id >= 's018'").fetchall()
+    cells = {(int(r["video_id"][1:]) % 2, r["title_variant"], r["variant"]) for r in rows}
+    assert len(rows) == 8 and len(cells) == 8
+
+
+def test_title_without_a_number_keeps_the_old_cycle(con):
+    analyst.register_experiments(con)
+    assert [analyst.next_title_variant(con, "short") for _ in range(2)] == ["N", "N"]
+    assert analyst.next_title_variant(con, "long", "l001") == "N"
