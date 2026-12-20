@@ -279,6 +279,17 @@ def _series(sp: dict, ctx: Ctx) -> list[tuple[str, float]]:
     return out
 
 
+def _segments(ser: list[tuple[str, float]]) -> list[list[tuple[str, float]]]:
+    """Runs of consecutive months; a missing month starts a new run."""
+    out: list[list[tuple[str, float]]] = []
+    for ym, v in ser:
+        if out and _months(out[-1][-1][0], ym) == 1:
+            out[-1].append((ym, v))
+        else:
+            out.append([(ym, v)])
+    return out
+
+
 def _months(a: str, b: str) -> int:
     return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
 
@@ -311,16 +322,19 @@ def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     shown = ser[:n]
     pts = [(X(ym), Y(v)) for ym, v in shown]
     hl = sp.get("hl_from")
-    c.poly(pts + [(pts[-1][0], y1), (pts[0][0], y1)], mix(CREAM, RED if hl else INK, 0.07))  # soft area under the line
-    if hl:
-        a = [q for q, (ym, _) in zip(pts, shown) if ym <= hl]
-        b = [q for q, (ym, _) in zip(pts, shown) if ym >= hl]
-        if len(a) > 1:
-            c.line(a, INK, 9)
-        if len(b) > 1:
-            c.line(b, RED, 12)
-    else:
-        c.line(pts, INK, 9)
+    for seg in _segments(shown):  # a missing month breaks the line: no stroke or fill is drawn across the hole
+        sp_pts = [(X(ym), Y(v)) for ym, v in seg]
+        if len(sp_pts) > 1:
+            c.poly(sp_pts + [(sp_pts[-1][0], y1), (sp_pts[0][0], y1)], mix(CREAM, RED if hl else INK, 0.07))  # soft area under the line
+        if hl:
+            a = [q for q, (ym, _) in zip(sp_pts, seg) if ym <= hl]
+            b = [q for q, (ym, _) in zip(sp_pts, seg) if ym >= hl]
+            if len(a) > 1:
+                c.line(a, INK, 9)
+            if len(b) > 1:
+                c.line(b, RED, 12)
+        elif len(sp_pts) > 1:
+            c.line(sp_pts, INK, 9)
     c.dot(*pts[-1], 12, RED if hl else INK)
     mark = sp.get("mark")
     if mark and shown[-1][0] >= mark["date"]:

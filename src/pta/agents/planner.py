@@ -383,6 +383,19 @@ def description_problems(plan: dict) -> list[str]:
     return out
 
 
+def axis_problems(plan: dict, tl: dict, load) -> list[str]:
+    """A line chart whose data leaves its y range is turned back here, before the render (a 6-minute render plus a review
+    call used to be spent to find it). The drawing is the one graph_check reads, so the two cannot disagree."""
+    from . import graph_check
+    out = []
+    for f in graph_check.plan_findings(plan, tl, load=load)["scale"]:
+        if f.get("scene") == "line_chart" and "outside the chart box" in f["problem"]:
+            lo, hi = f["y"]
+            out.append(f"scene {f['line']}: line chart axis y=[{lo}, {hi}] is too small for the data ({f['month']} = {f['value']}); "
+                       "widen y (and keep every tick inside it) so the whole line is inside the chart")
+    return out
+
+
 def problems(plan: dict, con: sqlite3.Connection, data: dict) -> tuple[list[str], dict | None]:
     """Everything that can be checked before rendering. Returns (problems, filled plan)."""
     try:
@@ -423,6 +436,7 @@ def problems(plan: dict, con: sqlite3.Connection, data: dict) -> tuple[list[str]
             tl = frames.timeline(resolved, [len(line["say"].split()) * SECONDS_PER_WORD / float(line.get("speed", 1))
                                             for line in resolved["script"]])
             out += reviewer.check_layout(resolved, tl, load) + reviewer.check_intro(filled, tl) + curiosity.check(filled, tl)
+            out += axis_problems(resolved, tl, load)
         except Exception as e:  # noqa: BLE001
             out.append(f"a scene cannot be drawn: {type(e).__name__}: {e}")
     return out, filled
