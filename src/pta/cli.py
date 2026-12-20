@@ -252,13 +252,14 @@ def cmd_status(a) -> int:
 def cmd_run_daily(a) -> int:
     from .agents import daily
     con = db.connect()
+    started = db.get_setting(con, daily.PRODUCTION_DAY)
     day = daily.claim_production_day(con) if a.once_a_day else None
     if a.once_a_day and not day:
         print(f"today's production already started ({db.get_setting(con, daily.PRODUCTION_DAY)}); nothing to do")
         return 0
     outs = daily.run_day(con, topic=a.topic, workers=a.workers, fmt=a.format)
     if a.standin:
-        outs[0]["standin"] = True
+        outs[0]["standin"] = "retry" if day and started == day else True  # the day was already started: this is a retry, not a missed start
     print(json.dumps(outs, indent=1, ensure_ascii=False))
     print(f"telegram: {daily.notify(con, outs)}", file=sys.stderr)
     warn = next((o["budget_warning"] for o in reversed(outs) if o.get("budget_warning")), None)

@@ -80,3 +80,21 @@ def test_failed_attempt_cap_closes_the_day(con, monkeypatch):
         daily.bump_fails(con, dt.datetime.now(UTC).astimezone(daily.publisher.ZoneInfo("Asia/Seoul")).date().isoformat())
     _run(monkeypatch, [HELD_PLAN], calls)
     assert len(calls) == 1
+
+
+def test_stand_in_after_a_started_day_says_retry_not_missed(con, monkeypatch):
+    daily.claim_production_day(con)  # the 06:17 run started the day and ended without a video
+    monkeypatch.setattr(daily, "run_day", lambda *a, **k: [{"result": "HOLD", "reason": "x", "env": "prod", "steps": []}])
+    sent = {}
+    monkeypatch.setattr(daily, "notify", lambda c, outs, **k: sent.setdefault("text", daily.message(outs)) and "sent")
+    cli.main(["run-daily", "--once-a-day", "--standin"])
+    assert sent["text"].splitlines()[1] == daily.RETRY_LINE and daily.STANDIN_LINE not in sent["text"]
+
+
+def test_same_kind_of_fault_twice_is_detected():
+    a = ["visual_qa: frame 19: line above the axis"]
+    b = ["visual_qa: frame 7: no gap drawn", "captions: too long"]
+    assert daily.repeated_faults(daily.fault_kinds(a), b) == {"visual_qa"}
+    assert daily.repeated_faults(daily.fault_kinds(a), ["captions: too long"]) == set()
+    assert daily.repeated_faults(daily.fault_kinds(["fact_check: x"]), ["fact_check: y"]) == set()  # script faults keep four attempts
+    assert daily.repeated_faults(set(), b) == set()

@@ -98,3 +98,21 @@ def test_budget_stops_the_loop(flow, monkeypatch):
     monkeypatch.setattr(planner, "generate", gen)
     out = run()
     assert out["result"] == "HOLD" and "daily cap" in out["reason"] and not seen["published"]
+
+
+VISUAL = {"verdict": "REVISE", "checks": [{"name": "visual_qa", "result": "FAIL", "evidence": "frame 3: line leaves the chart"}]}
+
+
+def test_the_same_picture_fault_twice_stops_the_run_before_another_number(flow):
+    seen, results, run = flow
+    results += [VISUAL] * 8
+    out = run()
+    assert out["result"] == "HOLD" and out["attempts"] == 2 and not seen["published"]
+    assert out["reason"].startswith("same fault twice (visual_qa)")
+
+
+def test_a_picture_fault_then_a_script_fault_keeps_going(flow):
+    seen, results, run = flow
+    results += [VISUAL, VISUAL, FAIL, FAIL, PASS]
+    out = run()
+    assert out["result"] == "OK" and out["attempts"] == 3
