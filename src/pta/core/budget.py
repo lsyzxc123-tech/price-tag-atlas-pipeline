@@ -27,13 +27,17 @@ def record(con: sqlite3.Connection, provider: str, usd: float = 0.0, *, units: f
     con.commit()
 
 
+# The day of the daily cap is the Korean day, the day production is planned in: it runs from 15:00 UTC to 15:00 UTC.
+KST_DAY = "date(ts, '+9 hours')=date('now', '+9 hours')"
+
+
 def _sum(con: sqlite3.Connection, where: str, args: tuple = ()) -> float:
     return float(con.execute(f"SELECT COALESCE(SUM(usd),0) FROM cost_ledger WHERE {where}", args).fetchone()[0])
 
 
 def spent(con: sqlite3.Connection, video_id: str | None = None) -> dict:
     out = {
-        "day": _sum(con, "date(ts)=date('now')"),
+        "day": _sum(con, KST_DAY),
         "month": _sum(con, "strftime('%Y-%m',ts)=strftime('%Y-%m','now')") + config.RESERVED_MONTHLY,
     }
     if video_id:
@@ -54,7 +58,7 @@ def day_allowance(con: sqlite3.Connection, now: datetime | None = None) -> float
     if now.strftime("%Y-%m") != config.PACE_MONTH:
         return config.CAP_PER_DAY
     days_left = calendar.monthrange(now.year, now.month)[1] - now.day + 1
-    left = max(config.CAP_LLM_MONTH - config.PACE_MARGIN - spent(con)["month"] + _sum(con, "date(ts)=date('now')"), 0.0)  # budget at the start of today
+    left = max(config.CAP_LLM_MONTH - config.PACE_MARGIN - spent(con)["month"] + _sum(con, KST_DAY), 0.0)  # budget at the start of today
     return min(config.CAP_PER_DAY, config.PACE_DAY_MULT * left / days_left)
 
 

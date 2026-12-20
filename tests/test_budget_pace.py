@@ -114,3 +114,12 @@ def test_first_video_of_the_day_still_meets_the_hard_caps(con):
     budget.check(con, 0.3, "first", now=NOW)  # nothing spent today: pace is not applied, the hard caps still are
     with pytest.raises(budget.BudgetExceeded, match="monthly cap"):
         budget.check(con, 0.6, "first", now=NOW)
+
+
+def test_daily_cap_counts_the_korean_day_not_the_utc_day(con):
+    """12-20: spend made 09:00 KST (00:00 UTC) was counted into the 06:17 KST run of the next morning."""
+    from pta.core import budget
+    start = "datetime(date('now', '+9 hours'), '-9 hours')"  # 00:00 KST of the current Korean day, as a UTC timestamp
+    for off, usd in (("-1 minutes", 5.0), ("+1 minutes", 1.0)):
+        con.execute(f"INSERT INTO cost_ledger(ts, provider, usd) VALUES(datetime({start}, '{off}'), 'anthropic', ?)", (usd,))
+    assert budget.spent(con)["day"] == 1.0  # the row from the Korean day before is not counted
