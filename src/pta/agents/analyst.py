@@ -75,7 +75,7 @@ def next_variant(con: sqlite3.Connection, fmt: str, number: str | None = None, t
     return "A" if last == "B" else "B"
 
 
-def next_title_variant(con: sqlite3.Connection, fmt: str) -> str:
+def next_title_variant(con: sqlite3.Connection, fmt: str, number: str | None = None) -> str:
     """N, N, T, T over uploaded shorts while exp007 has no result: 'T' puts the fixed title band on the short.
     In pairs so it stays balanced against the alternating style of exp001 (four shorts cover every pair) and, over
     twelve, against the three publish times of exp004. Not registered: N. Afterwards T only when the result starts
@@ -89,7 +89,20 @@ def next_title_variant(con: sqlite3.Connection, fmt: str) -> str:
         return "T" if r["result"].startswith("T") else "N"
     n = con.execute("SELECT COUNT(*) FROM publications WHERE format='short' AND title_variant IS NOT NULL "
                     "AND status IN ('SCHEDULED','PRIVATE','PUBLIC')").fetchone()[0]
-    return "NNTT"[n % 4]
+    no = _short_no(number) if number else None
+    if no is None:
+        return "NNTT"[n % 4]
+    # With the number: balance N and T inside the number's topic (even = price data) among the baseline shorts, so the
+    # style balance of next_variant can fill every topic x title x style cell once. A tie goes to the opposite of the last.
+    rows = con.execute("SELECT video_id, title_variant FROM publications WHERE format='short' AND title_variant IN ('N','T') "
+                       "AND status IN ('SCHEDULED','PRIVATE','PUBLIC') ORDER BY created_at, rowid").fetchall()
+    base = [r for r in rows if (_short_no(r["video_id"]) or 0) >= BALANCE_FROM]
+    same = [r["title_variant"] for r in base if (_short_no(r["video_id"]) or 0) % 2 == no % 2]
+    a, b = same.count("N"), same.count("T")
+    if a != b:
+        return "N" if a < b else "T"
+    last = rows[-1]["title_variant"] if rows else "T"
+    return "N" if last == "T" else "T"
 
 
 def next_publish_slot(con: sqlite3.Connection, fmt: str, times: list[str]) -> str | None:
