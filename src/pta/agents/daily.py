@@ -296,6 +296,7 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
             step("remake", attempt=attempts, kind=kind)
         use_topic = {"plan": topic, "fresh": topic, "other": other_topic(topic, failed), "safe": safe_topic(data)}[kind]
         working = planner.next_id(con, fmt)  # the number this attempt's plan will carry until it is saved
+        variant = analyst.next_variant(con, fmt, working, "T" if title_bar else "N")  # balanced inside this number's topic x title cell
         on_trend = trend["id"] if trend and kind in ("plan", "fresh") else ""
         try:
             try:

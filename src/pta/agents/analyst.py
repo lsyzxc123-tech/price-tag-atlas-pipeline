@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sqlite3
 import statistics
 import time
@@ -41,13 +42,37 @@ def register_experiments(con: sqlite3.Connection) -> None:
     con.commit()
 
 
-def next_variant(con: sqlite3.Connection, fmt: str) -> str:
-    """Alternate A and B over uploaded shorts while exp001 has no result. Long-form stays on A."""
+BALANCE_FROM = 18  # shorts from this number on are the exp001 baseline: topic follows the number (even = price data)
+
+
+def _short_no(video_id: str) -> int | None:
+    m = re.fullmatch(r"s(\d{3})", str(video_id))
+    return int(m.group(1)) if m else None
+
+
+def next_variant(con: sqlite3.Connection, fmt: str, number: str | None = None, title: str | None = None) -> str:
+    """Style A or B of the next short while exp001 has no result. Long-form stays on A.
+
+    Without `number` and `title`: alternate over uploaded shorts. With them (the number the plan will carry and its title
+    variant): balance A and B inside the (topic, title) cell of the baseline shorts (s018 on), so eight shorts fill the
+    eight topic x title x style cells once. A tie goes to the opposite of the last uploaded style. A skipped number
+    does not matter: the cell is read from the number itself."""
     if fmt != "short" or con.execute("SELECT result FROM experiments WHERE id='exp001-short-style'").fetchone()["result"]:
         return "A"
     n = con.execute("SELECT COUNT(*) FROM publications WHERE format='short' AND variant IS NOT NULL "
                     "AND status IN ('SCHEDULED','PRIVATE','PUBLIC')").fetchone()[0]
-    return "AB"[n % 2]
+    no = _short_no(number) if number else None
+    if no is None or title not in ("N", "T"):
+        return "AB"[n % 2]
+    rows = con.execute("SELECT video_id, variant, title_variant FROM publications WHERE format='short' AND variant IN ('A','B') "
+                       "AND status IN ('SCHEDULED','PRIVATE','PUBLIC') ORDER BY created_at, rowid").fetchall()
+    base = [r for r in rows if (_short_no(r["video_id"]) or 0) >= BALANCE_FROM]
+    cell = [r["variant"] for r in base if r["title_variant"] == title and (_short_no(r["video_id"]) or 0) % 2 == no % 2]
+    a, b = cell.count("A"), cell.count("B")
+    if a != b:
+        return "A" if a < b else "B"
+    last = rows[-1]["variant"] if rows else "B"
+    return "A" if last == "B" else "B"
 
 
 def next_title_variant(con: sqlite3.Connection, fmt: str) -> str:
