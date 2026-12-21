@@ -1,13 +1,15 @@
 """Preflight: the review checks that need no picture run before the frames are drawn, so a video that
 would fail them is never rendered."""
 import json
+from pathlib import Path
 
 import pytest
 
 from pta.adapters.tts_kokoro import FakeTTS
 from pta.agents import daily, planner, producer, reviewer
 
-ROOT_PLAN = "ops.sample/plans/s001-cpi-100-dollars.json"
+# Anchored to the repository, so the file passes from any working directory (pytest run inside tests/ too).
+ROOT_PLAN = str(Path(__file__).resolve().parents[1] / "ops.sample" / "plans" / "s001-cpi-100-dollars.json")
 
 
 def test_prepare_gives_the_review_what_it_needs_without_a_video(con, env, sample_plan):

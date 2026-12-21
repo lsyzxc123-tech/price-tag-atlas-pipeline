@@ -1,6 +1,7 @@
 """Code-only checks that run before the render: counter against its scene, months against the data, text slips."""
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
@@ -8,7 +9,9 @@ from pta import plan as planmod
 from pta.agents import prechecks, producer, reviewer
 from pta.adapters.tts_kokoro import FakeTTS
 
-SHORT = "ops.sample/plans/s001-cpi-100-dollars.json"
+# Anchored to the repository, so the file passes from any working directory (pytest run inside tests/ too).
+PLANS = Path(__file__).resolve().parents[1] / "ops.sample" / "plans"
+SHORT = str(PLANS / "s001-cpi-100-dollars.json")
 
 
 def grid(**kw):
@@ -63,7 +66,7 @@ def test_clean_text_and_number_words_pass():
 
 
 def test_the_sample_plans_pass_every_precheck():
-    for f in ("ops.sample/plans/s001-cpi-100-dollars.json", "ops.sample/plans/l001-cpi-100-dollars-by-decade.json"):
+    for f in (PLANS / "s001-cpi-100-dollars.json", PLANS / "l001-cpi-100-dollars-by-decade.json"):
         plan = planmod.resolve(planmod.load_raw(f))
         assert prechecks.scene_values(plan) == [] and prechecks.text_hygiene(plan) == [], f
 
