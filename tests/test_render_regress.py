@@ -119,28 +119,44 @@ def test_the_soak_is_repeatable():
     assert soak.variant(7, "long") != soak.variant(8, "long")
 
 
-# ------------------------------------------------------------------ found by the soak, not fixed yet (approval needed)
-@pytest.mark.xfail(strict=True, reason="defect: reviewer.check_layout's settled sample (0.97 of the line) lands in the next "
-                   "line's first 0.05 s when a line is shorter than about 1.7 s, so the next scene's entrance (a big number "
-                   "popping from 0 px) is reported as too small to read. Fix changes a review gate: approval")
+# ------------------------------------------------------------------ found by the soak, fixed (review gate change)
 def test_layout_check_judges_a_short_line_by_its_own_frame():
+    # was a false FAIL: the settled sample (0.97 of the line) of a line shorter than about 1.7 s landed in the next line's
+    # first 0.05 s and reported the next scene's entrance (a big number popping from 0 px) as too small to read
     p = copy.deepcopy(H.base_plan("short"))
     p["script"][8]["say"] = p["script"][8]["cap"] = "Then."  # a one-word line before the big number
     tl = H.timeline(p)
     assert reviewer.check_layout(p, tl, DL) == []
 
 
-@pytest.mark.xfail(strict=True, reason="defect: a line chart with y=[v, v] (flat data, rounded range) raises "
-                   "ZeroDivisionError in scenes.line_axes; graph_check drops the chart as 'dataset not readable' and its "
-                   "'axis range is empty' finding never fires, so the planner's hint is a bare ZeroDivisionError. "
-                   "Fix touches a review gate: approval")
+def test_layout_check_still_flags_a_short_lines_own_text():
+    """The other way: pulling the sample back onto the short line must not hide that line's own faults."""
+    p = copy.deepcopy(H.base_plan("short"))
+    p["script"][8]["say"] = p["script"][8]["cap"] = "Then."
+    p["script"][8]["scene"]["title"] = "A TITLE THAT IS MUCH TOO LONG TO FIT ON A PHONE SCREEN AT THIS SIZE"
+    tl = H.timeline(p)
+    assert any("TOO LONG" in e for e in reviewer.check_layout(p, tl, DL))
+
+
 def test_an_empty_y_range_is_named_as_such():
+    # was: y=[v, v] (flat data, rounded range) raised ZeroDivisionError in scenes.line_axes, graph_check dropped the chart
+    # as 'dataset not readable' and its own 'axis range is empty' finding never fired
     p = H.with_scene(H.base_plan("short"), H.line(frm="2015-01", to="2015-06", y=(237, 237), ticks=(237, 237)))
     tl = H.timeline(p)
     found = graph_check.plan_findings(p, tl, load=DL)["scale"]
     assert any("empty or reversed" in f["problem"] for f in found)
 
 
+def test_a_reversed_y_range_is_still_named_and_a_normal_one_is_not():
+    """The other way: the empty-range guard does not hide a reversed range or invent a finding for a normal one."""
+    def scale(y, ticks):
+        p = H.with_scene(H.base_plan("short"), H.line(frm="2015-01", to="2015-06", y=y, ticks=ticks))
+        return graph_check.plan_findings(p, H.timeline(p), load=DL)["scale"]
+    assert any("empty or reversed" in f["problem"] for f in scale((240, 230), (235, 235)))
+    assert not any("empty or reversed" in f["problem"] for f in scale((230, 245), (235, 240)))
+
+
+# ------------------------------------------------------------------ found by the soak, not fixed yet (approval needed)
 @pytest.mark.xfail(strict=True, reason="gap: the source line is drawn straight onto the frame, outside the layout check; "
                    "in a title-band short it is 26 px shrunk by the band to about 23 px, under style.MIN_TEXT_PX. "
                    "Fix changes the look (PRESET_VERSION): approval")

@@ -75,6 +75,8 @@ def _line_geometry(sp: dict, load) -> dict:
     """Series and coordinates of a line_chart (raises when the dataset cannot be read here)."""
     ser = scenes._series(sp, {"load": load})
     x0, x1, y0, y1, X, Y = scenes.line_axes(sp)
+    if sp["y"][1] == sp["y"][0]:  # empty range: the drawing divides by zero; plan_findings names it as an empty axis
+        Y = lambda v: float(y1)  # noqa: E731
     k = scenes._tempo(sp)
     pts = [{"ym": ym, "v": v, "x": X(ym), "y": Y(v)} for ym, v in ser]
     mark = sp.get("mark")
