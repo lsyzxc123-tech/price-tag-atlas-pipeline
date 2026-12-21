@@ -653,6 +653,7 @@ def revise(con: sqlite3.Connection, plan_path: str | Path, issues: list[str], *,
     found: list[str] = []
     for attempt in range(2):  # the rewrite, and one correction of the rewrite
         msg = claude_api.complete(con, system, messages, max_tokens=MAX_TOKENS_L if long_cut else MAX_TOKENS[fmt], video_id=vid, client=client)
+        plan = None
         try:
             if msg.stop_reason == "max_tokens":
                 raise ValueError("reply was cut off")
