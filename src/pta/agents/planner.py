@@ -472,6 +472,66 @@ def long_cut_brief() -> str:
                                   minutes=f"{reviewer.SECONDS_L[0] / 60:.0f}-{reviewer.SECONDS_L[1] / 60:.0f}")
 
 
+def _value_text(dps: dict, name: str) -> str | None:
+    try:
+        return f"{planmod.dp_value(dps[name]):g}"
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def repair_hints(found: list[str], plan: dict | None, data: dict | None = None) -> list[str]:
+    """Concrete next steps for the problem kinds that send plans back most often, built only from the problem text and the plan
+    itself. They ride along with the usual problem list in the same revision message: no extra call, no extra attempt, no
+    change to what is checked. A kind that has no rule here is sent back as before."""
+    hints: list[str] = []
+    plan = plan if isinstance(plan, dict) else {}
+    dps = plan.get("data_points") if isinstance(plan.get("data_points"), dict) else {}
+    lines = plan.get("script") if isinstance(plan.get("script"), list) else []
+    for p in found:
+        m = re.search(r"(\d+) spoken words, expected (\d+)-(\d+)", p)
+        if m:
+            n, lo, hi = map(int, m.groups())
+            mid = (lo + hi) // 2
+            if n > hi:
+                longest = sorted(((len(str(x.get("say", "")).split()), str(x.get("id", i))) for i, x in enumerate(lines)
+                                  if isinstance(x, dict)), reverse=True)[:3]
+                hints.append(f"Length: the script has {n} spoken words and the most allowed is {hi}. Cut at least {n - hi} words "
+                             f"(aim for about {mid}) from the `say` text; only `say` counts. Longest lines: "
+                             + ", ".join(f"{i} ({w} words)" for w, i in longest) + ". Do not cut a line that carries the promised number.")
+            elif n < lo:
+                hints.append(f"Length: the script has {n} spoken words and at least {lo} are needed. Add at least {lo - n} words "
+                             f"(aim for about {mid}) to the `say` text by developing lines that already carry a data point; "
+                             "do not repeat earlier sentences.")
+        m = re.search(r"the promised number \((\w+)\) is not stated in the first (\d+) lines", p)
+        if m:
+            key, n = m.group(1), m.group(2)
+            v = _value_text(dps, key)
+            hints.append(f"Opening: within the first {n} lines one line must list `{key}` in its `facts` and show that number in its "
+                         f"`cap`" + (f" (its value is {v})" if v else "") + f" or use \"@{key}\" in its scene. Later lines do not count.")
+        bad = re.findall(r"insight number ([\d.]+) is not backed", p)
+        if bad:
+            facts = (plan.get("insight") or {}).get("facts") or []
+            have = ", ".join(f"{f}={_value_text(dps, f)}" for f in facts if _value_text(dps, f)) or "none"
+            hints.append("Insight: every number written in `insight.text` must equal (rounded the same way) a data point listed in "
+                         f"`insight.facts`; years and round figures count as numbers. Remove {', '.join(sorted(set(bad)))} from the text, "
+                         f"or add a data point with that value to `insight.facts`. Values in `insight.facts` now: {have}.")
+        if re.search(r"(caption number|on-screen number) [\d.]+", p):
+            hints.append("Numbers on screen: a number in a `cap` or in scene text must equal a data point named in that same line's "
+                         "`facts`. Add the data point to the line's `facts` and write it through `@name`, or remove the number.")
+        if "build this one on a different dataset" in p and data:
+            m = re.search(r"used the same datasets (\[.*?\])", p)
+            used = set(json.loads(m.group(1))) if m else set()
+            other = sorted(set(data) - used)
+            if other:
+                hints.append("Datasets: choose from the ones not used by the last two videos: " + ", ".join(other) + ".")
+    return list(dict.fromkeys(hints))[:5]
+
+
+def hint_text(found: list[str], plan: dict | None, data: dict | None = None) -> str:
+    hints = repair_hints(found, plan, data)
+    return ("\nHow to fix the usual ones:\n" + "\n".join(f"- {h}" for h in hints)) if hints else ""
+
+
 FAILED_DIR = "failed_plans"  # under config.DATA_DIR: the private saved state, never the public repository
 
 
@@ -556,7 +616,8 @@ def generate(con: sqlite3.Connection, *, fmt: str = "short", topic: str | None =
                      {"role": "user", "content": "The plan was checked and these problems were found. Fix every one. A sentence that "
                       "states something the data points and dataset notes do not establish is removed or replaced by one that "
                       "a data point carries; do not reword it into a softer claim. Keep the word count in range "
-                      "and reply with the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])}]
+                      "and reply with the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])
+                      + hint_text(found, filled or plan, data)}]
     tried = ""
     if isinstance(locals().get("plan"), dict) and isinstance(plan.get("titles"), list) and plan["titles"]:
         tried = f" | title tried: '{str(plan['titles'][0])[:150]}'"  # kept so a closed number's question is known (stalled.py)
@@ -615,5 +676,6 @@ def revise(con: sqlite3.Connection, plan_path: str | Path, issues: list[str], *,
             return path
         messages += [{"role": "assistant", "content": msg.content},
                      {"role": "user", "content": "The rewrite was checked and these problems were found. Fix every one and reply with "
-                      "the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])}]
+                      "the complete corrected JSON object only.\n" + "\n".join(f"- {p}" for p in found[:25])
+                      + hint_text(found, filled or plan, data)}]
     raise PlanRejected(found)

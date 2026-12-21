@@ -427,3 +427,52 @@ def test_failed_attempt_record_never_raises(con, monkeypatch, tmp_path):
     blocked.write_text("x")
     monkeypatch.setattr(config, "DATA_DIR", blocked)  # a directory cannot be made under a file
     planner.record_failed_attempt("s999", 1, ["p"], {"a": 1})
+
+
+# ---- repair hints: the usual problem kinds come back with a concrete next step, in the same revision message ----
+
+def _hint_plan():
+    return {"data_points": {"ratio": {"expr": "1+1", "value": 3.5}, "yr": {"literal": 2021}},
+            "insight": {"text": "Since 2021 it rose 3.5 times", "facts": ["ratio"]},
+            "script": [{"id": "hook", "say": "one two three four five", "facts": []},
+                       {"id": "body", "say": "one two three", "facts": ["ratio"]}]}
+
+
+def test_hint_for_a_script_over_the_limit_names_the_cut_and_the_longest_lines():
+    h = planner.repair_hints(["156 spoken words, expected 80-150"], _hint_plan())
+    assert len(h) == 1 and "Cut at least 6 words" in h[0] and "hook (5 words)" in h[0]
+
+
+def test_hint_for_a_script_under_the_limit_asks_to_add_not_repeat():
+    h = planner.repair_hints(["826 spoken words, expected 1050-1450"], _hint_plan())
+    assert "Add at least 224 words" in h[0] and "do not repeat" in h[0]
+
+
+def test_hint_for_the_promised_number_names_the_key_value_and_the_lines_that_count():
+    h = planner.repair_hints(["the promised number (ratio) is not stated in the first 2 lines; the opening must deliver what the title promises"],
+                             _hint_plan())
+    assert "`ratio`" in h[0] and "3.5" in h[0] and "first 2 lines" in h[0]
+
+
+def test_hint_for_insight_numbers_lists_what_to_remove_and_what_is_available():
+    h = planner.repair_hints(["insight number 2021 is not backed by its facts", "insight number 2021 is not backed by its facts"], _hint_plan())
+    assert len(h) == 1 and "Remove 2021" in h[0] and "ratio=3.5" in h[0]
+
+
+def test_hint_for_screen_numbers_and_rotation_and_unknown_kinds():
+    h = planner.repair_hints(["line c1: caption number 25 is not backed by its facts", "something never seen before"], _hint_plan())
+    assert len(h) == 1 and "same line's" in h[0]
+    rot = 'the last two short videos used the same datasets ["a", "b"]: build this one on a different dataset'
+    assert "c" in planner.repair_hints([rot], _hint_plan(), data={"a": 1, "b": 2, "c": 3})[0]
+    assert planner.repair_hints([rot], _hint_plan()) == []           # nothing else on hand: say nothing
+    assert planner.repair_hints([], None) == [] and planner.repair_hints(["x"], None) == []
+
+
+def test_hints_are_part_of_the_same_revision_message_and_change_no_limit(con, cpi, sample_plan, plans_dir):
+    good = new_plan(sample_plan)
+    c = FakeClient([json.dumps(_wrong_caption(good)), json.dumps(good)])
+    planner.generate(con, client=c, data={"cpi_u": (cpi, META)})
+    assert len(c.requests) == 2                                       # no extra call
+    msg = str(c.requests[1]["messages"][-1]["content"])
+    assert "caption number 25" in msg and "How to fix the usual ones" in msg
+    assert planner.MAX_REVISIONS == 2
