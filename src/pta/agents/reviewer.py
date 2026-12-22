@@ -447,7 +447,10 @@ def check_layout(plan: dict, tl: dict, load) -> list[str]:
             span = tl["ends"][i] - start
             for frac in (0.35, 0.7, 0.97):
                 style.TRACK_SMALL = frac == 0.97
-                frames.render_frame(plan, tl, int((start + span * frac) * style.FPS), load)
+                n = int((start + span * frac) * style.FPS)
+                while n > 0 and frames._line_at(tl, n / style.FPS) > i:  # the next line takes over 0.05 s early: judge line i on its own frame
+                    n -= 1
+                frames.render_frame(plan, tl, n, load)
     finally:
         style.TRACK_OVERFLOW = style.TRACK_SMALL = False
     return ([f"text runs off the frame: {s!r}" for s in sorted(style.OVERFLOW)]
