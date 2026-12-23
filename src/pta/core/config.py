@@ -65,6 +65,9 @@ DB_PATH = DATA_DIR / "app.sqlite"
 # for the worst case of an Opus long-form plan with two revisions (about $0.9 per call before the call is made).
 CAP_PER_VIDEO = 5.00
 CAP_PER_DAY = 6.00
+# Least a number must still have under CAP_PER_VIDEO to start another attempt (packaging call + plan call, with margin).
+# Under it the attempt could only pay for the packaging call and then be stopped by the cap. Owner approval to change.
+MIN_ATTEMPT_USD = {"short": 0.50, "long": 1.00}
 CAP_PER_MONTH = 70.00  # the whole budget is the Claude API; the Claude subscription is not counted (owner, 2026-12-01)
 RESERVED_MONTHLY = 0.00  # nothing is reserved up front
 CAP_LLM_MONTH = 70.00  # Claude API share of the monthly cap

@@ -68,6 +68,24 @@ def close_if_capped(con: sqlite3.Connection, vid: str | None, err: Exception, st
         log.warning(f"stalled bookkeeping failed: {type(e).__name__}: {e}"[:200])
 
 
+def close_if_no_room(con: sqlite3.Connection, fmt: str, vid: str, step, trend_id: str = "") -> bool:
+    """Before any paid call of an attempt: a number whose own spend leaves less than one attempt under the per-video cap is
+    closed now, so the packaging call is not paid only for the plan call to be stopped by the cap. Caps unchanged; True if closed."""
+    try:
+        if budget.spent(con, vid)["video"] + config.MIN_ATTEMPT_USD[fmt] <= config.CAP_PER_VIDEO:
+            return False
+        states = stalled.load(con)
+        if vid in stalled.closed_ids(states):
+            return False
+        st = stalled.close_for_cap(states, vid, stalled.known_questions(con, vid), trend_id=trend_id)
+        stalled.save(con, states)
+        step("closed", video_id=vid, reason=st.reason)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"stalled preflight failed: {type(e).__name__}: {e}"[:200])
+        return False
+
+
 def other_topic(topic: str | None, failed: list[str]) -> str:
     """Attempt 3: another question than the one that kept failing. The findings are only the check names."""
     names = sorted({f.split(":", 1)[0] for f in failed if f})
@@ -299,6 +317,12 @@ def run(con: sqlite3.Connection, *, now: dt.datetime | None = None, env: str | N
         title_bar = analyst.next_title_variant(con, fmt, working) == "T"  # balanced inside this number's topic
         variant = analyst.next_variant(con, fmt, working, "T" if title_bar else "N")  # balanced inside this number's topic x title cell
         on_trend = trend["id"] if trend and kind in ("plan", "fresh") else ""
+        if close_if_no_room(con, fmt, working, step, on_trend):  # no paid call yet: give the number up, take the next
+            closed_now = True
+            if kind in ("plan", "fresh"):
+                kind, use_topic = "other", other_topic(topic, failed)
+                on_trend = ""
+            working = planner.next_id(con, fmt)
         try:
             try:
                 path = planner.generate(con, fmt=fmt, topic=use_topic, client=client, data=data, variant=variant,

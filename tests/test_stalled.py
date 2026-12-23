@@ -201,7 +201,7 @@ def test_replay_layout_rejections_add_no_day_then_the_cap_closes_it_and_a_new_nu
     rows = lambda: con.execute("SELECT COUNT(*), ROUND(SUM(usd), 2) FROM cost_ledger WHERE video_id='s001'").fetchone()  # noqa: E731
     con.execute("INSERT INTO lessons(video_id, kind, text) VALUES('s001','planner_reject',?)",
                 ("text runs off the frame: 'Your next used truck: how much more does it cost than in March 2019?'",))
-    _spend(con, "s001", 2.89)
+    _spend(con, "s001", 2.40)
     behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(planner.PlanRejected(
         ["text runs off the frame: 'Boston or Denver: which cashier paycheck goes further after rent?'"]))
     for day in ("2026-12-14", "2026-12-15"):
@@ -210,14 +210,14 @@ def test_replay_layout_rejections_add_no_day_then_the_cap_closes_it_and_a_new_nu
     st = s.load(con)["s001"]
     assert st.fail_days == [] and not st.closed  # layout failures are the system's: no day counted
 
-    behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(daily.claude_api.budget.BudgetExceeded("per-video cap: 2.89+0.38 > 3.0"))
+    behaviour["fn"] = lambda con, vid: (_ for _ in ()).throw(daily.claude_api.budget.BudgetExceeded("per-video cap: 2.40+0.80 > 3.0"))
     out = run("2026-12-16")
     assert out["result"] == "HOLD" and "per-video cap" in out["reason"] and out["attempts"] == 1  # no extra attempt
     st = s.load(con)["s001"]
     assert st.closed and st.reason == s.CAP_REASON and st.fail_days == []
     assert "Your next used truck: how much more does it cost than in March 2019?" in st.questions
     assert any(x["step"] == "closed" and x["video_id"] == "s001" for x in out["steps"])
-    assert tuple(rows()) == (1, 2.89)  # its cost and record stay
+    assert tuple(rows()) == (1, 2.4)  # its cost and record stay
 
     behaviour["fn"] = lambda con, vid: _saved(plans, vid)
     out = run("2026-12-17")
@@ -399,3 +399,23 @@ def test_a_title_with_an_apostrophe_is_read_back_whole(con):
                 ("text runs off the frame: 'What's left after rent for a nurse in Miami?' | title tried: 'What's left after rent for a nurse in Miami?'",))
     con.commit()
     assert s.known_questions(con, "s8") == ["What's left after rent for a nurse in Miami?"]
+
+
+def test_a_number_with_no_room_for_an_attempt_is_closed_before_any_paid_call(flow, con):
+    seen, behaviour, run, plans = flow
+    _spend(con, "s001", config.CAP_PER_VIDEO - config.MIN_ATTEMPT_USD["short"] + 0.01)
+    behaviour["fn"] = lambda con, vid: _saved(plans, vid)
+    before = con.execute("SELECT COUNT(*), ROUND(SUM(usd), 4) FROM cost_ledger").fetchone()
+    run("2026-12-14")
+    assert seen["generated"][0] == "s002"  # s001 was never handed to a paid call
+    assert s.closed_ids(s.load(con)) == {"s001"}
+    assert s.load(con)["s001"].reason == s.CAP_REASON
+    assert con.execute("SELECT COUNT(*), ROUND(SUM(usd), 4) FROM cost_ledger WHERE video_id='s001'").fetchone()[:] == (1, before[1])
+
+
+def test_a_number_with_room_is_not_closed_early(flow, con):
+    seen, behaviour, run, plans = flow
+    _spend(con, "s001", config.CAP_PER_VIDEO - config.MIN_ATTEMPT_USD["short"])
+    behaviour["fn"] = lambda con, vid: _saved(plans, vid)
+    run("2026-12-14")
+    assert seen["generated"][0] == "s001" and s.closed_ids(s.load(con)) == set()
