@@ -192,6 +192,6 @@ def test_a_manual_run_publishes_only_behind_the_owner_switch():
 def test_stand_in_schedule_publishes_only_behind_the_owner_switch():
     """The 06:50 stand-in may reach prod like the 06:17 schedule: only while PTA_AUTORUN is on, and once a day."""
     text = (ROOT / ".github/workflows/daily.yml").read_text()
-    job_if = next(l for l in text.splitlines() if l.strip().startswith("if: github.event_name == 'workflow_dispatch'"))
+    job_if = yaml.safe_load(text)["jobs"]["run"]["if"]  # the run job's own condition (the owner_gate job sits before it)
     assert "(github.event.schedule == '17 21 * * *' || github.event.schedule == '50 21 * * *') && vars.PTA_AUTORUN == 'true'" in job_if
     assert 'args+=(--once-a-day)' in text and '[ "$SCHEDULE" = "50 21 * * *" ] && args+=(--standin)' in text
