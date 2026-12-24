@@ -314,3 +314,27 @@ def test_search_failure_does_not_raise(con):
         return 403, {}, b'{"error": {"errors": [{"reason": "quotaExceeded"}]}}'
     r = benchmark.run(con, youtube.YouTube(CREDS, broken, _sleep=lambda s: None), NOW, cfg=CFG)
     assert r["videos"] == 0 and "quotaExceeded" in r["errors"][0] and benchmark.planner_context(con, NOW) is None
+
+
+# ---------- a topic that names its datasets fixes the title's data (cost: a title on other data cannot be kept by the script)
+def test_topic_datasets_and_expression_datasets():
+    t = "Furnishings against all prices. Build it on these datasets: cpi_furnishings, cpi_u."
+    assert planner.topic_datasets(t) == {"cpi_furnishings", "cpi_u"}
+    assert planner.topic_datasets("Choose a different question.") is None and planner.topic_datasets(None) is None
+    assert planner.expr_datasets("(s('oews_metro_median','29@1')-12*s(\"acs_metro_rent\",'1:br1'))/s('cpi_u','2026-09')") == \
+        {"oews_metro_median", "acs_metro_rent", "cpi_u"}
+
+
+def test_packaging_drops_a_title_built_on_data_outside_the_topic(con, cpi, caplog):
+    topic = "Prices since 2020. Build it on these datasets: cpi_u."
+    off = "100 - 100 / (s('cpi_u','2026-09') / s('cpi_u','2020-01')) + 0 * s('cpi_apparel','2026-09')"
+    c = json.loads(candidates())
+    c["candidates"][1]["key"]["expr"] = off  # 'Your $100 bill quietly lost $23', now also reading another dataset
+    cl = FakeClient([json.dumps(c)])
+    meta = {"cpi_u": (cpi, META), "cpi_apparel": (cpi, META)}
+    pk = planner.decide_packaging(con, "short", "s009", topic, meta, cl)
+    assert pk is None  # the one honest title read another dataset, the rest were dishonest: no packaging, and no script is bound to it
+    assert "key number uses cpi_apparel, outside the topic's datasets" in caplog.text
+    assert "only from these datasets: cpi_u" in cl.requests[0]["messages"][0]["content"]
+    free = planner.decide_packaging(con, "short", "s009", None, meta, FakeClient([json.dumps(c)]))
+    assert free["title"] == "Your $100 bill quietly lost $23"  # no topic datasets: nothing changes

@@ -161,6 +161,20 @@ def title_test_open(con: sqlite3.Connection) -> bool:
     return r is None or bool(r["result"]) or "exp009-long-narrow-group" in analyst.queued(con)
 
 
+TOPIC_DATASETS = re.compile(r"Build it on these datasets: ([a-z0-9_, ]+)\.")
+
+
+def topic_datasets(topic: str | None) -> set[str] | None:
+    """The datasets a topic names as its base (`Build it on these datasets: a, b.`), or None when it names none."""
+    m = TOPIC_DATASETS.search(topic or "")
+    return {d.strip() for d in m.group(1).split(",") if d.strip()} if m else None
+
+
+def expr_datasets(expr: str) -> set[str]:
+    """Datasets read by a plan expression: the first argument of every `s('<dataset>', ...)` call."""
+    return set(re.findall(r"\bs\(\s*['\"]([a-z0-9_]+)['\"]", expr))
+
+
 def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, data: dict, client=None) -> dict | None:
     """Step before the script: three title/promise/key-number candidates, one chosen. The key number is
     computed here from the dataset, so the promise is true before a line of script exists.
@@ -175,7 +189,11 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     closed = stalled.load(con)
     if gone := stalled.closed_questions(closed)[-20:]:
         user.append("Tried before and given up. Do not ask any of these questions again, in any wording:\n" + "\n".join(f"- {q}" for q in gone))
-    if "oews_metro_median" in data and not reviewer.series_closed(con, "paycheck-vs-rent", video_id):
+    base = topic_datasets(topic)
+    if base:  # the script is written on this topic, so a title about other data can never be kept by it (12-16..23: 5 plans thrown away that way)
+        user.append(f"The key number must be computed only from these datasets: {', '.join(sorted(base))}. A title built on any other "
+                    "dataset is dropped by code, whatever the other instructions say.")
+    if "oews_metro_median" in data and not base and not reviewer.series_closed(con, "paycheck-vs-rent", video_id):
         user.append('Fixed series, allowed here: one candidate may be titled "Paycheck vs Rent: <occupation>, <city>". It is the only '
                     "title structure that may repeat. Its occupation, city, key number and finding must differ from every earlier episode.")
     ctx = benchmark.planner_context(con)
@@ -228,6 +246,8 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
             if not re.fullmatch(r"[a-z][a-z0-9_]{1,30}", name) or not 0 <= dec <= 3:
                 raise ValueError(f"bad key name or decimals: {name[:40]!r} {dec}")
             value = calc.evaluate(str(key["expr"]), load)
+            if base and (off := expr_datasets(str(key["expr"])) - base):
+                raise ValueError(f"key number uses {', '.join(sorted(off))}, outside the topic's datasets")
             if bad := title_problem(title, value, con, past, video_id):
                 raise ValueError(bad)
             if fmt == "short" and (bad := scenes.title_draw_problem(title)):  # the code writes this title into the plan; the script cannot shorten it
