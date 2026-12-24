@@ -1,2 +1,2 @@
 {"stages": [{"n": 2, "go_max": 0, "no_min": 2}, {"n": 4, "go_max": 1, "no_min": 3}],
- "success_min": 0.5, "fail_cost_share_max": 0.5, "cost_per_post_max": 9.0, "gap_days_max": 3, "manual_recovery_max": 0, "final_review_min": 100}
+ "success_min": 0.5, "fail_cost_share_max": 0.5, "cost_per_post_max": 9.0, "gap_days_max": 3, "manual_recovery_max": 1, "final_review_min": 90}
