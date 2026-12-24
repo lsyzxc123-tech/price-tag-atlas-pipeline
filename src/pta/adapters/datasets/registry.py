@@ -183,6 +183,60 @@ def parse_acs_rent(raw: bytes) -> tuple[Series, str]:
     return out, f"ACS {ACS_YEAR} 1-year"
 
 
+# ---- Census ACS 1-year rent, income and rent burden by state -----------------------------------
+# Tables B25064 (median gross rent), B19013 (median household income) and B25071 (median gross rent as a percentage
+# of household income, renter households). Dataset key: "<postal>:<measure>", e.g. s('acs_state', 'CA:burden').
+# Measures: rent (dollars a month), income (dollars a year), burden (percent). One request, the same key as
+# acs_metro_rent. Staged: not in DATASETS until the owner approves its use (see STAGED_DATASETS below).
+STATES = {  # FIPS -> (postal code, name on screen); 50 states, DC and Puerto Rico
+    "01": ("AL", "Alabama"), "02": ("AK", "Alaska"), "04": ("AZ", "Arizona"), "05": ("AR", "Arkansas"),
+    "06": ("CA", "California"), "08": ("CO", "Colorado"), "09": ("CT", "Connecticut"), "10": ("DE", "Delaware"),
+    "11": ("DC", "District of Columbia"), "12": ("FL", "Florida"), "13": ("GA", "Georgia"), "15": ("HI", "Hawaii"),
+    "16": ("ID", "Idaho"), "17": ("IL", "Illinois"), "18": ("IN", "Indiana"), "19": ("IA", "Iowa"),
+    "20": ("KS", "Kansas"), "21": ("KY", "Kentucky"), "22": ("LA", "Louisiana"), "23": ("ME", "Maine"),
+    "24": ("MD", "Maryland"), "25": ("MA", "Massachusetts"), "26": ("MI", "Michigan"), "27": ("MN", "Minnesota"),
+    "28": ("MS", "Mississippi"), "29": ("MO", "Missouri"), "30": ("MT", "Montana"), "31": ("NE", "Nebraska"),
+    "32": ("NV", "Nevada"), "33": ("NH", "New Hampshire"), "34": ("NJ", "New Jersey"), "35": ("NM", "New Mexico"),
+    "36": ("NY", "New York"), "37": ("NC", "North Carolina"), "38": ("ND", "North Dakota"), "39": ("OH", "Ohio"),
+    "40": ("OK", "Oklahoma"), "41": ("OR", "Oregon"), "42": ("PA", "Pennsylvania"), "44": ("RI", "Rhode Island"),
+    "45": ("SC", "South Carolina"), "46": ("SD", "South Dakota"), "47": ("TN", "Tennessee"), "48": ("TX", "Texas"),
+    "49": ("UT", "Utah"), "50": ("VT", "Vermont"), "51": ("VA", "Virginia"), "53": ("WA", "Washington"),
+    "54": ("WV", "West Virginia"), "55": ("WI", "Wisconsin"), "56": ("WY", "Wyoming"), "72": ("PR", "Puerto Rico"),
+}
+_ACS_STATE_VARS = {"B25064_001E": "rent", "B19013_001E": "income", "B25071_001E": "burden"}
+ACS_STATE_URL = (f"https://api.census.gov/data/{ACS_YEAR}/acs/acs1?get=NAME,{','.join(_ACS_STATE_VARS)}"
+                 "&for=state:*")
+
+
+def parse_acs_state(raw: bytes) -> tuple[Series, str]:
+    try:
+        rows = json.loads(raw)
+    except ValueError:
+        raise ValueError("Census API did not return JSON (missing or invalid key?)") from None
+    if not isinstance(rows, list) or not rows or "state" not in rows[0]:
+        raise ValueError("unexpected Census response: no 'state' column")
+    head = rows[0]
+    missing = [v for v in _ACS_STATE_VARS if v not in head]
+    if missing:
+        raise ValueError(f"unexpected Census columns, missing {missing}")
+    out: Series = {}
+    for r in rows[1:]:
+        fips = r[head.index("state")]
+        if fips not in STATES:
+            continue  # a geography we do not name on screen
+        postal = STATES[fips][0]
+        for var, label in _ACS_STATE_VARS.items():
+            v = r[head.index(var)]
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                continue
+            # negative codes (-666666666 and the like) mean "not available"; B25071 is capped at 50.0 ("50.0+")
+            if x > 0 and x == x and x != float("inf"):
+                out[f"{postal}:{label}"] = x
+    return out, f"ACS {ACS_YEAR} 1-year"
+
+
 @dataclass(frozen=True)
 class Source:
     url: str
@@ -323,6 +377,31 @@ DATASETS: dict[str, Dataset] = {
     ),
 }
 
+
+# Datasets that are built and tested but not used by the daily run or the planner yet: `pta fetch <id>` can cache them
+# for an offline look, nothing else reads them. Moving an entry into DATASETS is the switch, and needs the owner's
+# approval (PTA evaluation freeze, 2026-12).
+STAGED_DATASETS: dict[str, Dataset] = {
+    "acs_state": Dataset(
+        id="acs_state",
+        title=f"American Community Survey {ACS_YEAR} 1-year, median gross rent, median household income and rent as a "
+              "share of income by state (B25064, B19013, B25071)",
+        publisher="U.S. Census Bureau",
+        landing_url="https://www.census.gov/programs-surveys/acs",
+        license="U.S. Government work, public domain",
+        sources=(Source(ACS_STATE_URL, parse_acs_state, "Census Data API, key required", key_env="CENSUS_API_KEY"),),
+        caveats="Survey estimates with a margin of error. Rent is gross rent (rent plus utilities) of all occupied rental "
+                "units, below asking rents. Income is household income of all households, not only renters, so rent "
+                "divided by income is not the burden: use the burden measure, which is computed per renter household and "
+                "is capped at 50 percent. A state figure hides large differences between its cities.",
+        min_rows=100,  # 52 areas x 3 measures; far fewer means a partial or wrong response
+    ),
+}
+
+
+def lookup(dataset_id: str) -> Dataset:
+    """A registered or staged dataset by id (KeyError if neither)."""
+    return DATASETS[dataset_id] if dataset_id in DATASETS else STAGED_DATASETS[dataset_id]
 
 # Notices the data providers' API terms require wherever their data is shown (checked 2026-12-05 KST):
 # BLS API terms (https://www.bls.gov/developers/termsOfService.htm): this sentence must be "clearly stated" and the
