@@ -163,6 +163,21 @@ def title_test_open(con: sqlite3.Connection) -> bool:
     return r is None or bool(r["result"]) or "exp009-long-narrow-group" in analyst.queued(con)
 
 
+def script_stage_context(con: sqlite3.Connection, fmt: str, video_id: str) -> dict:
+    """What the script step will turn back later, read the same way it reads it (reviewer.check_originality: the latest earlier video of any
+    format; planner.rotation_problems: the last two of this format), so the title step does not choose a promise the script cannot keep.
+    Told to the model only: the script step decides on the plan's own region text and full source list, which are not known yet, and
+    replaying the stored videos showed that any code-side flag on the key number alone marks published videos too."""
+    last = con.execute("SELECT occupation, region FROM scripts WHERE video_id<>? ORDER BY created_at DESC, rowid DESC LIMIT 1", (video_id,)).fetchone()
+    two = [r["datasets"] for r in con.execute("SELECT datasets FROM scripts WHERE format=? AND video_id<>? ORDER BY created_at DESC, rowid DESC LIMIT 2", (fmt, video_id))]
+    one_line = lambda s: " ".join(str(s).split())[:120] if s else None  # stored labels go into a prompt: one line, short  # noqa: E731
+    try:
+        rotated = set(json.loads(two[0])) if len(two) == 2 and two[0] and two[0] == two[1] else set()
+    except (ValueError, TypeError):  # an unreadable list is no constraint; it must not stop the title step
+        rotated = set()
+    return {"occupation": one_line(last["occupation"]) if last else None, "region": one_line(last["region"]) if last else None, "rotated": rotated}
+
+
 def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, data: dict, client=None) -> dict | None:
     """Step before the script: three title/promise/key-number candidates, one chosen. The key number is
     computed here from the dataset, so the promise is true before a line of script exists.
@@ -177,6 +192,17 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     closed = stalled.load(con)
     if gone := stalled.closed_questions(closed)[-20:]:
         user.append("Tried before and given up. Do not ask any of these questions again, in any wording:\n" + "\n".join(f"- {q}" for q in gone))
+    sctx = script_stage_context(con, fmt, video_id)
+    rules = []
+    if sctx["region"] and sctx["region"] != "US":
+        rules.append(f"the previous video was about {sctx['region']}: do not choose the same region")
+    if sctx["occupation"]:
+        rules.append(f"the previous video used the occupation(s) {sctx['occupation']}: choose a different occupation")
+    if sctx["rotated"] and len(data) >= 2:
+        rules.append("the last two videos used the datasets " + ", ".join(sorted(sctx["rotated"])) + ": the key number must rest on at least one other dataset")
+    if rules:
+        user.append("The script step turns a plan back later when it breaks one of these, and a promise the script cannot keep is lost, so write "
+                    "candidates that break none:\n" + "\n".join(f"- {r}" for r in rules))
     if "oews_metro_median" in data and not reviewer.series_closed(con, "paycheck-vs-rent", video_id):
         user.append('Fixed series, allowed here: one candidate may be titled "Paycheck vs Rent: <occupation>, <city>". It is the only '
                     "title structure that may repeat. Its occupation, city, key number and finding must differ from every earlier episode.")
