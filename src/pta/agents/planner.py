@@ -31,6 +31,8 @@ PLANS = config.OPS / "plans"
 PACKAGING = True  # decide title, promise and key number before the script is written
 PACKAGING_TOKENS = 3000
 PACKAGING_TOKENS_GATE = 5000  # enforce mode: five candidates, long-form with two extra wordings each
+PACKAGING_RETRIES = 1         # a reply that is cut off or not JSON is asked for once more, with PACKAGING_RETRY_X times the allowance
+PACKAGING_RETRY_X = 1.7
 # Dataset names are quoted strings. The first real run (2026-12-01) lost all three packaging candidates because
 # this line showed them bare and the model wrote s(acs_metro_rent,'...').
 EXPR_DOC = ("Functions: s('dataset','key'), yoy('dataset','YYYY-MM'), pct(new,old), avg('dataset','YYYY'), "
@@ -205,12 +207,21 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     if studio:
         user.append(f"For each candidate also write \"alt_titles\": {gate['studio_titles'] - 1} other wordings of the same promise and "
                     "the same key number (a different frame or word order, same meaning). They go into a YouTube Studio title test.")
-    msg = claude_api.complete(con, system, [{"role": "user", "content": "\n\n".join(user)}],
-                              max_tokens=PACKAGING_TOKENS_GATE if gate["mode"] == "enforce" else PACKAGING_TOKENS,
-                              effort="low", video_id=video_id, client=client, stage="packaging")
-    try:
-        reply = parse(claude_api.text_of(msg))
-    except ValueError:
+    tokens = PACKAGING_TOKENS_GATE if gate["mode"] == "enforce" else PACKAGING_TOKENS
+    reply = None
+    for attempt in range(PACKAGING_RETRIES + 1):
+        msg = claude_api.complete(con, system, [{"role": "user", "content": "\n\n".join(user)}], max_tokens=tokens,
+                                  effort="low", video_id=video_id, client=client, stage="packaging")
+        try:
+            if msg.stop_reason == "max_tokens":  # the thinking ate the allowance: the JSON is cut off, not wrong
+                raise ValueError("packaging reply was cut off at the token allowance")
+            reply = parse(claude_api.text_of(msg))
+            break
+        except ValueError as e:
+            log.warning(f"packaging reply unusable ({e}); " + ("asking once more with a larger allowance" if attempt < PACKAGING_RETRIES else "giving up"),
+                        extra={"video_id": video_id})
+            tokens = int(tokens * PACKAGING_RETRY_X)  # one more try at most; the budget check inside complete() still applies to it
+    if reply is None:
         if gate["mode"] == "enforce" or cur["active"]:
             raise PlanRejected(["packaging reply is not JSON; no title was scored, so nothing is made from it"])
         log.warning("packaging reply is not JSON; continuing without it", extra={"video_id": video_id})
@@ -361,11 +372,38 @@ def brief(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, p
     return "\n\n".join(lines)
 
 
+def _open_at_end(text: str, start: int) -> bool:
+    """True when the object starting at `start` is still open where the text ends (braces and brackets, strings skipped)."""
+    depth, in_str, esc = 0, False, False
+    for ch in text[start:]:
+        if in_str:
+            in_str, esc = (not (ch == '"' and not esc)), (ch == "\\" and not esc)
+        elif ch == '"':
+            in_str = True
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+    return depth > 0 or in_str
+
+
 def parse(text: str) -> dict:
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
+    """The first JSON object in a reply. Prose or a code fence around it is ignored, including prose after it that has braces of its own."""
+    dec = json.JSONDecoder()
+    first = None
+    for m in re.finditer(r"\{", text):
+        try:
+            obj, _ = dec.raw_decode(text, m.start())
+        except json.JSONDecodeError as e:
+            if _open_at_end(text, m.start()):  # the reply ends inside this object: cut off. An object inside it is only a piece, never the answer
+                raise ValueError(f"the JSON object is cut off: {e}") from e
+            first = first or e  # something else broke it (a brace in prose before the real object): look at the next brace
+            continue
+        if isinstance(obj, dict):
+            return obj
+    if first is None:
         raise ValueError("no JSON object in the reply")
-    return json.loads(m.group(0))
+    raise ValueError(f"no complete JSON object in the reply: {first}")
 
 
 

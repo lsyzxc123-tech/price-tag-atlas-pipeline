@@ -207,7 +207,7 @@ def _line_plan(ch: dict, bad, canvas_w: float) -> None:
             bad("scale", ch, "fewer than two y ticks: the scale cannot be read")
     if mk is not None and mk["y"] is not None:
         lab_w = style.font(84 * style.SS).getlength(mk["label"]) / style.SS
-        lx = mk["x"] + mk["dx"]
+        lx = scenes.mark_label_pos(sp, [(q["ym"], q["v"]) for q in pts])[0]  # where the renderer really puts it (it moves it off the line)
         if lx - lab_w / 2 < 0 or lx + lab_w / 2 > canvas_w:
             bad("layout", ch, "marked number runs out of the frame", label=mk["label"], x=round(lx))
     call = sp.get("callout")

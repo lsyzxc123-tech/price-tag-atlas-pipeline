@@ -12,7 +12,7 @@ from typing import Callable
 from PIL import Image, ImageDraw
 
 from ..calc import pct_change, shift_month
-from .style import (COLORS, SHADOW, CREAM, DKGREEN, GREEN, GRID, INK, MUTED, RED, SOFT, SS, Canvas, back, ease,
+from .style import (COLORS, SHADOW, CREAM, DKGREEN, GREEN, GRID, INK, MUTED, RED, SOFT, SS, STAGE_W, Canvas, back, ease,
                     font, lerp, mix)
 
 Ctx = dict  # {"load": Callable[[str], Series]}
@@ -304,6 +304,69 @@ def line_axes(sp: dict) -> tuple:
     return x0, x1, y0, y1, X, Y
 
 
+MARK_SIZE = 84                 # px of the marked number once it has popped in
+MARK_LINE_PAD = 8              # clear space kept between the number and the drawn line (its stroke is 9-12 px wide)
+MARK_GRID_PAD = 2              # ... and a grid line (3 px)
+MARK_DOT_R = 22                # the red dot (18 px) and a little air
+MARK_Y_MIN, MARK_Y_MAX = 350, 1165  # under the title, above the year labels
+MARK_X_MIN = 30
+
+
+def _mark_obstacles(sp: dict, ser: list[tuple[str, float]]) -> tuple[list[tuple[float, float]], list[float], tuple]:
+    """What the marked number must stay clear of, in canvas pixels: points along the fully drawn line (stroke width included by the
+    caller's padding), the y of every grid line, and the callout box when there is one."""
+    x0, x1, y0, y1, X, Y = line_axes(sp)
+    pts: list[tuple[float, float]] = []
+    for seg in _segments(ser):
+        xy = [(X(ym), Y(v)) for ym, v in seg]
+        pts.append(xy[0])
+        for (ax, ay), (bx, by) in zip(xy, xy[1:]):
+            n = max(1, int(max(abs(bx - ax), abs(by - ay)) // 5))
+            pts += [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(1, n + 1)]
+    box = None
+    if sp.get("callout"):
+        tw = font(46 * SS).getlength(sp["callout"]["text"]) / SS
+        bx = float(sp["callout"].get("x", 420))
+        box = (bx - tw / 2 - 30, 470, bx + tw / 2 + 30, 600)
+    return pts, [Y(v) for v in sp["ticks"]], box
+
+
+def mark_label_pos(sp: dict, ser: list[tuple[str, float]]) -> tuple[float, float]:
+    """Where the marked number of a line chart is drawn (centre, canvas pixels).
+
+    The plan's own spot is the one used when it is clear: above the dot, moved by the plan's dx/dy. When that spot would cross the
+    line, a grid line, the dot or another text (a number cut by the zero line, a number run through by a steep curve), the nearest
+    clear spot around the dot is used instead. Pure geometry, no model call."""
+    mark = sp["mark"]
+    x0, x1, y0, y1, X, Y = line_axes(sp)
+    mx, my = X(mark["date"]), Y(dict(ser)[mark["date"]])
+    f = font(MARK_SIZE * SS)
+    l, t, r, b = f.getbbox(mark["label"], anchor="mm")
+    hw, hh = (r - l) / SS / 2, (b - t) / SS / 2
+    line_pts, grid_y, call = _mark_obstacles(sp, ser)
+
+    def hits(cx: float, cy: float) -> int:
+        lo_x, hi_x, lo_y, hi_y = cx - hw, cx + hw, cy - hh, cy + hh
+        n = sum(1 for px, py in line_pts if lo_x - MARK_LINE_PAD <= px <= hi_x + MARK_LINE_PAD and lo_y - MARK_LINE_PAD <= py <= hi_y + MARK_LINE_PAD)
+        n += 10 * sum(1 for gy in grid_y if lo_y - MARK_GRID_PAD <= gy <= hi_y + MARK_GRID_PAD and hi_x >= x0 and lo_x <= x1)
+        if call and not (hi_x < call[0] or lo_x > call[2] or hi_y < call[1] or lo_y > call[3]):
+            n += 100
+        if lo_x - MARK_DOT_R <= mx <= hi_x + MARK_DOT_R and lo_y - MARK_DOT_R <= my <= hi_y + MARK_DOT_R:  # the dot itself
+            n += 100
+        if lo_x < MARK_X_MIN or hi_x > STAGE_W - MARK_X_MIN or lo_y < MARK_Y_MIN or hi_y > MARK_Y_MAX:
+            n += 1000
+        return n
+
+    own = (mx + float(mark.get("dx", 0)), my - 75 + float(mark.get("dy", 0)))
+    if hits(*own) == 0:
+        return own
+    gap = MARK_DOT_R + MARK_LINE_PAD
+    cands = [(0, -75), (0, 85), (-hw - gap, 0), (hw + gap, 0), (-hw - gap, -75), (hw + gap, -75), (-hw - gap, 85), (hw + gap, 85),
+             (0, -150), (0, 160), (-hw - gap, -150), (hw + gap, -150), (-hw - gap, 160), (hw + gap, 160), (0, -225), (0, 235)]
+    best = min(((hits(mx + dx, my + dy), i, (mx + dx, my + dy)) for i, (dx, dy) in enumerate(cands)), key=lambda z: z[:2])
+    return best[2] if best[0] < hits(*own) else own
+
+
 def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
     c.text(c.cx, 300, sp.get("title", ""), _fit(sp.get("title", ""), 58, "Bold", floor=TITLE_FLOOR), INK, "Bold")
     ser = _series(sp, ctx)
@@ -342,7 +405,8 @@ def line_chart(c: Canvas, sp: dict, lt: float, dur: float, ctx: Ctx) -> None:
         a = back((lt - float(mark["at"]) * k) / 0.4)
         c.dot(X(mark["date"]), Y(mv), 18 * max(a, 0), RED)
         if a > 0:
-            c.text(X(mark["date"]) + float(mark.get("dx", 0)), Y(mv) - 75 + float(mark.get("dy", 0)), mark["label"], 84 * min(a, 1.1), RED)
+            lx, ly = mark_label_pos(sp, ser)
+            c.text(lx, ly, mark["label"], 84 * min(a, 1.1), RED)
         if mark.get("caption") and lt > float(mark["at"]) * k + 1.2:
             c.text(c.cx, 1260, mark["caption"], 44, INK, "Black")
     call = sp.get("callout")

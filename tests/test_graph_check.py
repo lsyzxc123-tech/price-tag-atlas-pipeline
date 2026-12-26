@@ -252,6 +252,9 @@ def test_line_plan_side_faults():
     assert any("not in the series" in p["problem"] for p in f["values"])
     sp = H.line(mark={"date": "2017-06", "label": "$999,999,999.00", "dx": 500, "at": 1.0})
     f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
+    assert not any("out of the frame" in p["problem"] for p in f["layout"])  # the renderer now moves a number that would leave the frame
+    sp = H.line(mark={"date": "2017-06", "label": "$999,999,999,999,999,999.00", "at": 1.0})  # wider than the frame: no spot helps
+    f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
     assert any("out of the frame" in p["problem"] for p in f["layout"])
 
 
