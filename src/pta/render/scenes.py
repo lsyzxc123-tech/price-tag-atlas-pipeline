@@ -338,6 +338,9 @@ def mark_label_pos(sp: dict, ser: list[tuple[str, float]]) -> tuple[float, float
     line, a grid line, the dot or another text (a number cut by the zero line, a number run through by a steep curve), the nearest
     clear spot around the dot is used instead. Pure geometry, no model call."""
     mark = sp["mark"]
+    if sp["y"][1] == sp["y"][0]:  # empty axis: nothing to measure against (the plan check names it); the plan's own spot stands
+        x0, x1, y0, y1, X, _ = line_axes(sp)
+        return X(mark["date"]) + float(mark.get("dx", 0)), y1 - 75 + float(mark.get("dy", 0))
     x0, x1, y0, y1, X, Y = line_axes(sp)
     mx, my = X(mark["date"]), Y(dict(ser)[mark["date"]])
     f = font(MARK_SIZE * SS)

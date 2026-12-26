@@ -258,6 +258,13 @@ def test_line_plan_side_faults():
     assert any("out of the frame" in p["problem"] for p in f["layout"])
 
 
+def test_empty_axis_with_a_mark_is_reported_not_a_crash():
+    sp = H.line(y=(5, 5), ticks=(5, 6), mark={"date": "2017-06", "label": "9.9%", "at": 1.0})
+    p = H.with_scene(H.base_plan("short"), sp)
+    f = g.plan_findings(p, H.timeline(p), load=DL)
+    assert any("empty" in x["problem"] for x in f["scale"])
+
+
 def test_marked_number_that_matches_the_series_passes():
     p = H.with_scene(H.base_plan("short"), H.line(transform="yoy", y=(-1, 11), ticks=(0, 5, 10), fmt="{:.0f}%", frm="2015-01", to="2024-12",
                                                     mark={"date": "2022-06", "label": "9.1%", "at": 1.0}))
