@@ -163,6 +163,32 @@ def title_test_open(con: sqlite3.Connection) -> bool:
     return r is None or bool(r["result"]) or "exp009-long-narrow-group" in analyst.queued(con)
 
 
+METRO = re.compile(r"@(\d{5})\b|\b(\d{5}):")
+EXPR_DATASET = re.compile(r"\b(?:s|yoy|avg)\(\s*'([a-z0-9_]+)'")
+
+
+def script_stage_context(con: sqlite3.Connection, fmt: str, video_id: str) -> dict:
+    """What the script step will turn back later, read now so the title step does not choose a promise the script cannot keep:
+    the same region as the previous video (any format), a third short in a row on the same datasets (reviewer.check_originality,
+    rotation_problems). In one run the title promised a city the script step then had to refuse, and the script dropped the
+    promise to get past the repetition rules."""
+    last = con.execute("SELECT occupation, region, key_expr FROM scripts WHERE video_id<>? ORDER BY created_at DESC, rowid DESC LIMIT 1", (video_id,)).fetchone()
+    two = [r["datasets"] for r in con.execute("SELECT datasets FROM scripts WHERE format=? AND video_id<>? ORDER BY created_at DESC, rowid DESC LIMIT 2", (fmt, video_id))]
+    metros = {a or b for a, b in METRO.findall(last["key_expr"] or "")} if last else set()
+    rotated = set(json.loads(two[0])) if len(two) == 2 and two[0] and two[0] == two[1] else set()
+    return {"occupation": last["occupation"] if last else None, "region": last["region"] if last else None, "metros": metros, "rotated": rotated}
+
+
+def script_stage_problem(expr: str, ctx: dict, n_datasets: int) -> str | None:
+    """A candidate whose key number the script step would have to refuse, or None."""
+    if ctx["metros"] and {a or b for a, b in METRO.findall(expr)} & ctx["metros"]:
+        return "same region as the previous video: the script step turns that back"
+    used = set(EXPR_DATASET.findall(expr))
+    if n_datasets >= 2 and ctx["rotated"] and used and used <= ctx["rotated"]:
+        return "the last two videos used these datasets: the script step turns a third in a row back"
+    return None
+
+
 def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: str | None, data: dict, client=None) -> dict | None:
     """Step before the script: three title/promise/key-number candidates, one chosen. The key number is
     computed here from the dataset, so the promise is true before a line of script exists.
@@ -177,6 +203,16 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
     closed = stalled.load(con)
     if gone := stalled.closed_questions(closed)[-20:]:
         user.append("Tried before and given up. Do not ask any of these questions again, in any wording:\n" + "\n".join(f"- {q}" for q in gone))
+    sctx = script_stage_context(con, fmt, video_id)
+    rules = []
+    if sctx["region"] and sctx["region"] != "US":
+        rules.append(f"the previous video was about {sctx['region']}: do not choose the same region")
+    if sctx["occupation"]:
+        rules.append(f"the previous video used the occupation(s) {sctx['occupation']}: choose a different occupation")
+    if sctx["rotated"] and len(data) >= 2:
+        rules.append("the last two videos used the datasets " + ", ".join(sorted(sctx["rotated"])) + ": the key number must rest on at least one other dataset")
+    if rules:
+        user.append("The script step turns these back later, so a candidate that breaks one is useless (it is dropped here):\n" + "\n".join(f"- {r}" for r in rules))
     if "oews_metro_median" in data and not reviewer.series_closed(con, "paycheck-vs-rent", video_id):
         user.append('Fixed series, allowed here: one candidate may be titled "Paycheck vs Rent: <occupation>, <city>". It is the only '
                     "title structure that may repeat. Its occupation, city, key number and finding must differ from every earlier episode.")
@@ -240,6 +276,8 @@ def decide_packaging(con: sqlite3.Connection, fmt: str, video_id: str, topic: st
                 raise ValueError(f"bad key name or decimals: {name[:40]!r} {dec}")
             value = calc.evaluate(str(key["expr"]), load)
             if bad := title_problem(title, value, con, past, video_id):
+                raise ValueError(bad)
+            if bad := script_stage_problem(str(key["expr"]), sctx, len(data)):
                 raise ValueError(bad)
             if fmt == "short" and (bad := scenes.title_draw_problem(title)):  # the code writes this title into the plan; the script cannot shorten it
                 raise ValueError(bad)
