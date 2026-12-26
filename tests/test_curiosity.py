@@ -73,7 +73,7 @@ def test_packaging_keeps_only_surprising_question_titles(con, cpi, rules_on):
     with pytest.raises(planner.PlanRejected):
         planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient([json.dumps(none)]))
     with pytest.raises(planner.PlanRejected):
-        planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient(["no json"]))
+        planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient(["no json", "no json"]))
 
 
 def test_packaging_without_rules_is_unchanged(con, cpi):

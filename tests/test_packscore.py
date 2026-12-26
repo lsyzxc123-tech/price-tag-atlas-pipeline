@@ -85,7 +85,7 @@ def test_enforce_makes_nothing_when_no_title_passes(con, cpi, monkeypatch):
         planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient([reply([cand(WEAK)])]))
     assert scored(con, "s009")[WEAK]["chosen"] == 0  # kept for learning even though nothing was made
     with pytest.raises(planner.PlanRejected, match="not JSON"):
-        planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient(["no json"]))
+        planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient(["no json", "no json"]))
 
 
 def test_generate_records_a_lesson_when_the_gate_turns_everything_back(con, cpi, plans_dir, monkeypatch):

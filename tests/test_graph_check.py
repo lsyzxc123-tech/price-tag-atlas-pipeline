@@ -252,7 +252,17 @@ def test_line_plan_side_faults():
     assert any("not in the series" in p["problem"] for p in f["values"])
     sp = H.line(mark={"date": "2017-06", "label": "$999,999,999.00", "dx": 500, "at": 1.0})
     f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
+    assert not any("out of the frame" in p["problem"] for p in f["layout"])  # the renderer now moves a number that would leave the frame
+    sp = H.line(mark={"date": "2017-06", "label": "$999,999,999,999,999,999.00", "at": 1.0})  # wider than the frame: no spot helps
+    f = g.plan_findings(plan(sp), H.timeline(plan(sp)), load=DL)
     assert any("out of the frame" in p["problem"] for p in f["layout"])
+
+
+def test_empty_axis_with_a_mark_is_reported_not_a_crash():
+    sp = H.line(y=(5, 5), ticks=(5, 6), mark={"date": "2017-06", "label": "9.9%", "at": 1.0})
+    p = H.with_scene(H.base_plan("short"), sp)
+    f = g.plan_findings(p, H.timeline(p), load=DL)
+    assert any("empty" in x["problem"] for x in f["scale"])
 
 
 def test_marked_number_that_matches_the_series_passes():

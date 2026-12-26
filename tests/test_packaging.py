@@ -106,7 +106,7 @@ def test_packaging_computes_the_key_number_and_drops_dishonest_candidates(con, c
     assert pk["rejected_titles"] == []  # bad expression, wrong number and banned wording were all dropped
     assert c.requests[0]["max_tokens"] == planner.PACKAGING_TOKENS and c.requests[0]["output_config"] == {"effort": "low"}
     assert planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient([candidates(pick=0)]))["index"] == 1
-    assert planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient(["no json"])) is None
+    assert planner.decide_packaging(con, "short", "s009", None, {"cpi_u": (cpi, META)}, FakeClient(["no json", "still no json"])) is None  # one retry, then gives up
 
 
 @pytest.mark.slow
