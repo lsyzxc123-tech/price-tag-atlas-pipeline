@@ -1,0 +1,89 @@
+# Hand-run upload of one finished long video (owner-approved hash and public time). Private upload + thumbnail + scheduled
+# public time through the YouTube API. Separate from the daily run: no state database, no publishing policy, no Shorts schedule.
+# The files come from a branch of the private ops repository (longform-inbox); the result goes back there, not to this page.
+# A real upload (execute=yes) needs the owner switch PTA_AUTORUN=true and a video hash plus public time that match the manifest.
+# Without execute=yes it is a dry run: files are checked and the channel is only read.
+name: longform-upload
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "영상 묶음 폴더 이름 (예: ep2). 공개 레포라 입력값은 실행 페이지에 보인다"
+        required: true
+      sha256:
+        description: "오너가 승인한 영상 파일 sha256 (64자리)"
+        required: true
+      publish_at:
+        description: "오너가 승인한 공개 시각, UTC (예: 2027-01-04T13:00:00Z)"
+        required: true
+      execute:
+        description: "실제로 올릴 때만 yes. 비우면 점검만(읽기 전용)"
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: pta-longform-upload
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: inputs.execute != 'yes' || vars.PTA_AUTORUN == 'true'
+    environment: main-only   # 시크릿은 main 에서 도는 작업에만 (Settings → Environments)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PTA_OPS_DIR: ops
+      PTA_OPS_REPO: ${{ vars.PTA_OPS_REPO }}
+      LF_ID: ${{ inputs.id }}
+      LF_EXPECT_SHA: ${{ inputs.sha256 }}
+      LF_EXPECT_PUBLISH_AT: ${{ inputs.publish_at }}
+      LF_EXECUTE: ${{ inputs.execute }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Input guard # before any install or secret
+        run: |
+          [[ "$LF_ID" =~ ^[A-Za-z0-9_-]{1,40}$ ]] || { echo "id is not a plain id"; exit 2; }
+          [[ "$LF_EXPECT_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "sha256 is not 64 hex characters"; exit 2; }
+          [[ "$LF_EXPECT_PUBLISH_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "publish_at is not UTC ISO"; exit 2; }
+          [ -z "$LF_EXECUTE" ] || [ "$LF_EXECUTE" = "yes" ] || { echo "execute accepts only yes"; exit 2; }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -q --require-hashes -r requirements.lock && pip install -q --no-deps --no-build-isolation -e .
+      - name: Private ops # after every install, so nothing fetched from the network runs beside the key
+        env:
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          OPS_DEPLOY_KEY: ${{ secrets.OPS_DEPLOY_KEY }}
+        run: scripts/ops.sh
+      - name: Inbox branch
+        run: |
+          git -C "$PTA_OPS_DIR" fetch -q --depth 1 origin longform-inbox
+          git -C "$PTA_OPS_DIR" checkout -q -B longform-inbox FETCH_HEAD
+          [ -f "$PTA_OPS_DIR/$LF_ID/manifest.json" ] || { echo "no manifest for this id"; exit 2; }
+      - name: Upload # secrets only here; the run page is public, so the script prints the outcome class only
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID }}
+        run: |
+          set +e
+          LF_DIR="$PTA_OPS_DIR/$LF_ID" python3 scripts/longform_upload.py
+          echo "code=$?" >> "$RUNNER_TEMP/lf_code"
+          true
+      - name: Save result to the private inbox
+        run: |
+          git -C "$PTA_OPS_DIR" config user.name "pta-longform"
+          git -C "$PTA_OPS_DIR" config user.email "pta-longform@users.noreply.github.com"
+          if [ "$LF_EXECUTE" = "yes" ]; then name="result.json"; else name="dryrun.json"; fi
+          [ -f "$PTA_OPS_DIR/$LF_ID/result.json" ] && mv "$PTA_OPS_DIR/$LF_ID/result.json" "$PTA_OPS_DIR/$LF_ID/$name"
+          git -C "$PTA_OPS_DIR" add "$LF_ID/$name"
+          git -C "$PTA_OPS_DIR" commit -q -m "longform $LF_ID: $name"
+          git -C "$PTA_OPS_DIR" push -q origin longform-inbox
+      - name: Exit code of the upload
+        run: |
+          code=$(sed -n 's/^code=//p' "$RUNNER_TEMP/lf_code" | tail -1)
+          [ "${code:-1}" = "0" ]
