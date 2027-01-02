@@ -79,7 +79,7 @@ jobs:
           git -C "$PTA_OPS_DIR" config user.name "pta-longform"
           git -C "$PTA_OPS_DIR" config user.email "pta-longform@users.noreply.github.com"
           if [ "$LF_EXECUTE" = "yes" ]; then name="result.json"; else name="dryrun.json"; fi
-          [ -f "$PTA_OPS_DIR/$LF_ID/result.json" ] && mv "$PTA_OPS_DIR/$LF_ID/result.json" "$PTA_OPS_DIR/$LF_ID/$name"
+          if [ "$name" != "result.json" ] && [ -f "$PTA_OPS_DIR/$LF_ID/result.json" ]; then mv "$PTA_OPS_DIR/$LF_ID/result.json" "$PTA_OPS_DIR/$LF_ID/$name"; fi # the script writes result.json; mv onto itself fails
           git -C "$PTA_OPS_DIR" add "$LF_ID/$name"
           git -C "$PTA_OPS_DIR" commit -q -m "longform $LF_ID: $name"
           git -C "$PTA_OPS_DIR" push -q origin longform-inbox
