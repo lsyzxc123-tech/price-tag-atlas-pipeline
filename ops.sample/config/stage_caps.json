@@ -1,0 +1,5 @@
+{
+ "_comment": "Sample. Calls per stage per video (pta.core.stagecap). mode off = nothing counted or refused; shadow = counted and logged as 'would hold', never refused; enforce = a call past the stage's allowed number is refused and the video is held (its number closed with a 'stage cap' reason). caps: {stage: allowed calls per video}; an unlisted stage has no cap. Values here are placeholders for tests; production reads its own file from PTA_OPS_DIR and changing it needs owner approval.",
+ "mode": "off",
+ "caps": {}
+}

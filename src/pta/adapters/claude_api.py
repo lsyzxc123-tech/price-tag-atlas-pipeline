@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import sqlite3
 
-from ..core import budget, config, secrets
+from ..core import budget, config, secrets, stagecap
 from ..core.log import get_logger
 
 log = get_logger("claude_api")
@@ -108,6 +108,7 @@ def complete(con: sqlite3.Connection, system: str, messages: list[dict], *, max_
     model_id = model_id or model(stage)
     if model_id not in PRICES:
         raise Disabled(f"no price on file for model {model_id}; add it to PRICES before use")
+    stagecap.check(con, video_id, stage, provider=PROVIDER)  # calls per stage per video (off unless the ops config enables it)
     if client is None:
         if not available():
             raise Disabled("ANTHROPIC_API_KEY is not set (or the `anthropic` package is missing); Planner calls are off")
