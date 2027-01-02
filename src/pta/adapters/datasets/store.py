@@ -11,7 +11,7 @@ from ...core import budget, config
 from ...core.hashing import sha256_bytes
 from ...core.log import get_logger
 from .. import http
-from .registry import DATASETS, Series
+from .registry import Series, lookup
 
 log = get_logger("datasets")
 
@@ -24,7 +24,7 @@ def _dir() -> Path:
 
 def fetch(dataset_id: str, con: sqlite3.Connection | None = None, *, _get=http.get) -> dict:
     """Download a dataset from the first reachable source and cache it. Returns its metadata."""
-    ds = DATASETS[dataset_id]
+    ds = lookup(dataset_id)
     errors = []
     for i, src in enumerate(ds.sources):
         try:
